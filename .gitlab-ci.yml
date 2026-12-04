@@ -7,5 +7,7 @@ build:
     POSTGRES_USER: university
     POSTGRES_PASSWORD: university
     SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/university
+    SPRING_DATASOURCE_USERNAME: university
+    SPRING_DATASOURCE_PASSWORD: university
   script:
     - mvn package
