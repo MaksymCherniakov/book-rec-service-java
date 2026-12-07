@@ -7,7 +7,7 @@
 - Spring Data JPA
 - PostgreSQL
 - Flyway
-- Bootstrap 5
+- Thymaleaf, Bootstrap 5
 - Docker Compose
 - Maven
 
@@ -78,13 +78,13 @@
 
 ## Architecture
 - Follow the standard Spring Boot layered package structure:
-  - `com.university_cms.model` (JPA entities)
-  - `com.university_cms.model.enums` (enums used by the entities)
-  - `com.university_cms.repository` (Spring Data interfaces)
-  - `com.university_cms.service` (business logic, transaction management)
-  - `com.university_cms.controller` (Spring MVC controllers)
-  - `com.university_cms.dto` (form backing objects / DTOs)
-  - `com.university_cms.config` (Spring configuration)
+  - `com.[project-name].model` (JPA entities)
+  - `com.[project-name].model.enums` (enums used by the entities)
+  - `com.[project-name].repository` (Spring Data interfaces)
+  - `com.[project-name].service` (business logic, transaction management)
+  - `com.[project-name].controller` (Spring MVC controllers)
+  - `com.[project-name].dto` (form backing objects / DTOs)
+  - `com.[project-name].config` (Spring configuration)
 
 ## Dependencies & pom.xml Management
 - All build dependencies must strictly be configured in `pom.xml`.

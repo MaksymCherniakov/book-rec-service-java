@@ -50,6 +50,8 @@ GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
 > A row with a corrected value (age or year → `NULL`, a dropped part of the location) is imported and is not
 > written to `rejected-*.csv`. The original value stays only in the log (`INFO` with the line number and the value).
 
+Every rule has an ID (`BOOK-005`). Code comments, tests and reviews refer to rules by these IDs.
+
 ### 2.1. Files
 
 | File          | Columns                                                                                                               |
@@ -60,16 +62,17 @@ GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
 
 Row parsing:
 
-1. Separator `;`, values in quotes `"`, the first row is the header.
-2. A row is parsed by a CSV parser that understands quotes, **not** by `split(";")`: a `;` inside quotes is part of
-   the value (`&amp;`).
-3. A quote inside a value is escaped as `\"` → `"`.
-4. HTML entities are decoded **once**, after the row is split into columns, and only in the columns where the
+1. **PARSE-001** Separator `;`, values in quotes `"`, the first row is the header.
+2. **PARSE-002** A row is parsed by a CSV parser that understands quotes, **not** by `split(";")`: a `;` inside quotes is part of
+   the value (`&amp;`). A line break inside quotes is part of the value too: the record continues on the next line
+   (`"cernusco s⏎, milan, italy"` — one record on two lines), the column cleaning treats the line break as a space.
+3. **PARSE-003** A quote inside a value is escaped as `\"` → `"`.
+4. **PARSE-004** HTML entities are decoded **once**, after the row is split into columns, and only in the columns where the
    column rules say so (`Book-Title`, `Book-Author`, `Publisher`, `Location`). The decoded result is not decoded
    again: `&amp;lt;` → `&lt;`, not `<`.
-5. The number of columns is not the same as in the header — `ERROR` `malformed row`, the row is rejected.
+5. **PARSE-005** The number of columns is not the same as in the header — `ERROR` `malformed row`, the row is rejected.
 
-Required test for the importer:
+**PARSE-006** Required test for the importer:
 
 ```
 "039482492X";"C is for Clown: A Circus of \"C\" Words, (Bright &amp; early books for beginning beginners)";"Stan Berenstain";"1972";...
@@ -78,103 +81,105 @@ Required test for the importer:
 → `Book-Title` = `C is for Clown: A Circus of "C" Words, (Bright & early books for beginning beginners)`,
 `Book-Author` = `Stan Berenstain`, `Year-Of-Publication` = `1972`.
 
+Examples of good and bad dataset rows for the rules of this section: `src/test/resources/fixtures/expected.md`.
+
 ### 2.2. Encoding
 
-All texts in the database are UTF-8.
+**ENC-001** All texts in the database are UTF-8.
 
-- `users.csv`, `ratings.csv` — read as ISO-8859-1.
-- `books.csv` — UTF-8, some titles are encoded twice (`Der KÃ?Â¶nig`):
+- **ENC-002** `users.csv`, `ratings.csv` — read as ISO-8859-1.
+- **ENC-003** `books.csv` — UTF-8, some titles are encoded twice (`Der KÃ?Â¶nig`):
     1. replace the bytes `C3 3F C2` with `C3` → `Der König`;
     2. decode as UTF-8, replace bytes that cannot be decoded with `�` (U+FFFD).
 
 ### 2.3. Books (`books.csv`)
 
-**All columns except `Year-Of-Publication` are required.** An empty or invalid column — `ERROR` (line number,
+**BOOK-001** **All columns except `Year-Of-Publication` are required.** An empty or invalid column — `ERROR` (line number,
 column, value), the row is rejected; an empty column — `empty column`. Ratings for a rejected book are also
 rejected (`unknown isbn`).
 
 **`ISBN`**
 
-- Normalization:
+- **BOOK-002** Normalization:
     1. upper case: `096788330x` → `096788330X`;
-    2. remove everything except `0-9` and `A-Z`: `01402.5448X` → `014025448X`;
+    2. remove everything except `0-9` and `A-Z`: `0486404242` + tab → `0486404242`;
     3. valid ISBN-10 `^[0-9]{9}[0-9X]$` or ASIN `^B[0-9A-Z]{9}$`. The check digit is not checked.
-- Invalid (`3518365479<90`) — `ERROR` (`invalid isbn`), the row is rejected.
-- Duplicate after normalization (`042511774X` / `042511774x`): the first **valid** row stays, the others are
+- **BOOK-003** Invalid (`3518365479<90`) — `ERROR` (`invalid isbn`), the row is rejected.
+- **BOOK-004** Duplicate after normalization (`042511774X` / `042511774x`): the first **valid** row stays, the others are
   rejected and written to `rejected-books.csv` (`duplicate isbn`).
   Other columns are the same — `INFO`, they are different — `ERROR` with the ISBN and the column names.
 
 **`Book-Title`**
 
-- Cleaning: decode HTML entities once (`&amp;` → `&`, `&amp;lt;` → `&lt;`), replace U+00A0 with a space, trim
+- **BOOK-005** Cleaning: decode HTML entities once (`&amp;` → `&`, `&amp;lt;` → `&lt;`), replace U+00A0 with a space, trim
   spaces at the ends, replace several spaces with one.
-- Case and quotes do not change: `"O" Is for Outlaw`.
+- **BOOK-006** Case and quotes do not change: `"O" Is for Outlaw`.
 
 **`Book-Author`**
 
-- Cleaning: decode HTML entities once (`&amp;` → `&`, `&amp;lt;` → `&lt;`), replace U+00A0 with a space, trim
+- **BOOK-007** Cleaning: decode HTML entities once (`&amp;` → `&`, `&amp;lt;` → `&lt;`), replace U+00A0 with a space, trim
   spaces at the ends, replace several spaces with one.
-- Initials → format `C. S. Lewis`: add a space after a dot that comes before a letter (`C.S.` → `C. S.`); a word of
+- **BOOK-008** Initials → format `C. S. Lewis`: add a space after a dot that comes before a letter (`C.S.` → `C. S.`); a word of
   one letter → capital letter with a dot (`C S Lewis` → `C. S. Lewis`).
-- Names that are the same when case is ignored are one author (`JOHN GRISHAM` / `John Grisham`). Spelling: the
+- **BOOK-009** Names that are the same when case is ignored are one author (`JOHN GRISHAM` / `John Grisham`). Spelling: the
   first one in the file in mixed case; if all are in CAPITALS — each word starts with a capital letter
   (`SUZANNE FISHER STAPLES` → `Suzanne Fisher Staples`).
-- Placeholders (`Not Applicable (Na )`, `Unknown`, `Anonymous`, `Various` — ~400 books) are not rejected: this is a
+- **BOOK-010** Placeholders (`Not Applicable (Na )`, `Unknown`, `Anonymous`, `Various` — ~400 books) are not rejected: this is a
   normal author name, all these books get one author with this name. So the book and its ratings are not lost.
 
 **`Year-Of-Publication`**
 
-- Trim spaces. Valid — an integer `1450`–`2005`. The limit `2005` is a fixed constant, not the current year: the
+- **BOOK-011** Trim spaces. Valid — an integer `1450`–`2005`. The limit `2005` is a fixed constant, not the current year: the
   dataset was collected in 2004, the year `2005` means announced books (46 books), `2006` and later are mistakes
   (`2030`, `2050`).
-- Empty, `0`, `2006`, `2030`, not a number — the year is unknown, `NULL` is saved. `INFO` with the line number, the
-  ISBN and the value (`year 0 -> NULL, isbn 0451524934`). The book and its ratings are imported.
+- **BOOK-012** Empty, `0`, `2006`, `2030`, not a number — the year is unknown, `NULL` is saved. `INFO` with the line number, the
+  ISBN and the value (`year 0 -> NULL, isbn 3150000335`). The book and its ratings are imported.
 
 **`Publisher`**
 
-- Cleaning: decode HTML entities once (`&amp;` → `&`, `&amp;lt;` → `&lt;`), replace U+00A0 with a space, trim
+- **BOOK-013** Cleaning: decode HTML entities once (`&amp;` → `&`, `&amp;lt;` → `&lt;`), replace U+00A0 with a space, trim
   spaces at the ends, replace several spaces with one.
-- Names that are the same when case is ignored are one publisher (`SCHOLASTIC` / `Scholastic`). Spelling: the first
+- **BOOK-014** Names that are the same when case is ignored are one publisher (`SCHOLASTIC` / `Scholastic`). Spelling: the first
   one in the file in mixed case; if all are in CAPITALS — each word starts with a capital letter.
-- Placeholders (`Not Applicable`, `Unknown`, `N/A`) are not rejected: this is a normal publisher name.
+- **BOOK-015** Placeholders (`Not Applicable`, `Unknown`, `N/A`) are not rejected: this is a normal publisher name.
 
 **`Image-URL-S`, `Image-URL-M`, `Image-URL-L`**
 
-- Trim spaces. Valid — starts with `http://` or `https://`. We do not check if the URL works. Invalid — `ERROR`
+- **BOOK-016** Trim spaces. Valid — starts with `http://` or `https://`. We do not check if the URL works. Invalid — `ERROR`
   (`invalid url`), the row is rejected.
 
 ### 2.4. Readers (`users.csv`)
 
 **`User-ID`**
 
-- Trim spaces. Valid — an integer `> 0`, otherwise `ERROR` (`invalid user id`), the row is rejected.
-- Duplicate: the first **valid** row stays, the others are rejected and written to `rejected-users.csv`
+- **READER-001** Trim spaces. Valid — an integer `> 0`, otherwise `ERROR` (`invalid user id`), the row is rejected.
+- **READER-002** Duplicate: the first **valid** row stays, the others are rejected and written to `rejected-users.csv`
   (`duplicate user id`). Other columns are the same — `INFO`, they are different — `ERROR` with the `User-ID` and
   the column names.
 
 **`Age`**
 
-- Trim spaces. Valid — an integer `5`–`100`.
-- `NULL` — the age is unknown, `NULL` is saved, no message.
-- Not a number, `< 5` or `> 100` (`0`, `244`) — the age is unknown, `NULL` is saved. `INFO` with the line number,
+- **READER-003** Trim spaces. Valid — an integer `5`–`100`.
+- **READER-004** `NULL` — the age is unknown, `NULL` is saved, no message.
+- **READER-005** Not a number, `< 5` or `> 100` (`0`, `244`) — the age is unknown, `NULL` is saved. `INFO` with the line number,
   the `User-ID` and the value (`age 244 -> NULL, user 12345`). The reader and their ratings are imported.
 
 **`Location` → tags**
 
-1. Split by comma.
-2. For each part: decode HTML entities once (`&#322;` → `ł`), replace U+00A0 with a space, trim spaces at the ends,
+1. **READER-006** Split by comma.
+2. **READER-007** For each part: decode HTML entities once (`&#322;` → `ł`), replace U+00A0 with a space, trim spaces at the ends,
    replace several spaces with one, lower case, remove characters that are not letters or digits from the ends
    (`"n/a"` → `n/a`).
-3. A part is invalid if it is empty, has no letters (`75300`, `***`) or is a placeholder (`n/a`, `na`, `none`,
-   `unknown`, `xxx`). An invalid part is dropped — `INFO` with the line number, the `User-ID` and the `Location`
+3. **READER-008** A part is invalid if it is empty, has no letters (`75300`, `***`) or is a placeholder (`n/a`, `na`,
+   `none`, `unknown`, `xxx`). An invalid part is dropped — `INFO` with the line number, the `User-ID` and the `Location`
    value, the reader is imported with the other tags.
-4. Split each part by `/` (`ferrol / spain` → `ferrol`, `spain`). For each piece: trim spaces at the ends, remove
+4. **READER-009** Split each part by `/` (`ferrol / spain` → `ferrol`, `spain`). For each piece: trim spaces at the ends, remove
    characters that are not letters or digits from the ends. Drop the piece if it is empty, has no letters, has one
    letter or is a placeholder (`n/a`, `na`, `none`, `unknown`, `xxx`): `paris/na` → `paris`. A dropped piece —
    `INFO` with the line number, the `User-ID` and the `Location` value.
    Splitting by `/` happens **after** step 3, so `n/a` is not split into `n` and `a`, it is dropped as a whole.
-5. Remove duplicate tags, this is not an error.
-6. No tags are left (`n/a, , ***`, `a, b`) — `ERROR` (`no tags`), the reader and all their ratings are not imported
+5. **READER-010** Remove duplicate tags, this is not an error.
+6. **READER-011** No tags are left (`n/a, , ***`, `a, b`) — `ERROR` (`no tags`), the reader and all their ratings are not imported
    (`unknown user`).
 
 | `Location` | Result |
@@ -191,34 +196,34 @@ rejected (`unknown isbn`).
 
 ### 2.5. Ratings (`ratings.csv`)
 
-An empty or invalid column — `ERROR` (line number, column, value), the row is rejected; an empty column —
-`empty column`.
+**RATING-001** An empty or invalid column — `ERROR` (line number, column, value), the row is rejected; an empty
+column — `empty column`.
 
 **`User-ID`**
 
-- Trim spaces. Valid — an integer `> 0`, otherwise `ERROR` (`invalid user id`). The reader is not among the
+- **RATING-002** Trim spaces. Valid — an integer `> 0`, otherwise `ERROR` (`invalid user id`). The reader is not among the
   imported readers (they were not in `users.csv` or their row was rejected) — `ERROR` (`unknown user`).
 
 **`ISBN`**
 
-- Normalization:
+- **RATING-003** Normalization:
     1. upper case: `034545104x` → `034545104X`;
     2. remove everything except `0-9` and `A-Z`: `"0094749809` → `0094749809`, `#069580216X` → `069580216X`;
     3. valid ISBN-10 `^[0-9]{9}[0-9X]$` or ASIN `^B[0-9A-Z]{9}$`.
-- Invalid (`LÜBBE01720/2`) — `ERROR` (`invalid isbn`). The book is not among the imported books (it was not in
+- **RATING-004** Invalid (`LÜBBE01720/2`) — `ERROR` (`invalid isbn`). The book is not among the imported books (it was not in
   `books.csv` or its row was rejected) — `ERROR` (`unknown isbn`).
 
 **`Book-Rating`**
 
-- Trim spaces. Valid — an integer `0`–`10`, otherwise `ERROR` (`invalid rating`).
-- `0` is an implicit rating (the reader interacted with the book but did not rate it): it is saved, but it is not
+- **RATING-005** Trim spaces. Valid — an integer `0`–`10`, otherwise `ERROR` (`invalid rating`).
+- **RATING-006** `0` is an implicit rating (the reader interacted with the book but did not rate it): it is saved, but it is not
   counted in the rating. Why: `0` is 716,109 of 1,149,780 ratings (62%). With them, the average would show not the
   quality of a book, but the share of implicit interactions: a book with 50 ratings of `9` and 100 ratings of `0`
   would get `3.0` instead of `9.0`.
 
 **Duplicate (reader + ISBN after normalization)**
 
-- The row with the highest rating stays (if they are equal — the first one), the others are rejected and written
+- **RATING-007** The row with the highest rating stays (if they are equal — the first one), the others are rejected and written
   to `rejected-ratings.csv` (`duplicate rating`). Equal ratings — `INFO`, different ones — `ERROR` with the
   `User-ID`, the ISBN and both values.
 
@@ -226,34 +231,34 @@ An empty or invalid column — `ERROR` (line number, column, value), the row is 
 
 **Running**
 
-- The import is started manually: the application starts with the `--import` argument. Without the argument there
+- **IMPORT-001** The import is started manually: the application starts with the `--import` argument. Without the argument there
   is no import.
-- The import runs after the web server starts: the API works during the import.
-- After the import, the application keeps working. If the import fails, an `ERROR` with the reason is written to
+- **IMPORT-002** The import runs after the web server starts: the API works during the import.
+- **IMPORT-003** After the import, the application keeps working. If the import fails, an `ERROR` with the reason is written to
   the log, and the application keeps working with the old data.
-- Settings:
+- **IMPORT-004** Settings:
     - `app.import.input-dir` — folder with `books.csv`, `users.csv`, `ratings.csv`, default `./data`;
     - `app.import.rejected-dir` — folder for `rejected-*.csv`, default `./rejected`.
-- At least one of the three files is missing — the import does not start, `ERROR` with the file name.
+- **IMPORT-005** At least one of the three files is missing — the import does not start, `ERROR` with the file name.
 
 **Report**
 
-- The import does not stop on a bad row.
-- `INFO` — the row is imported, maybe with a corrected value (`NULL` instead of age or year, a dropped part of the
+- **IMPORT-006** The import does not stop on a bad row.
+- **IMPORT-007** `INFO` — the row is imported, maybe with a corrected value (`NULL` instead of age or year, a dropped part of the
   location), or an exact copy of an already imported row is rejected.
-- `ERROR` — the row is rejected and its data did not get into the database, or duplicates have different values.
-- At the end, a report for each file is written to the log: rows read, imported, rejected by reason, and the
+- **IMPORT-008** `ERROR` — the row is rejected and its data did not get into the database, or duplicates have different values.
+- **IMPORT-009** At the end, a report for each file is written to the log: rows read, imported, rejected by reason, and the
   number of corrected values by column (`Age -> NULL: 1249`, `Year-Of-Publication -> NULL: 4619`).
-- Rejected rows are written to `rejected-books.csv`, `rejected-users.csv`, `rejected-ratings.csv` (UTF-8, `;`,
+- **IMPORT-010** Rejected rows are written to `rejected-books.csv`, `rejected-users.csv`, `rejected-ratings.csv` (UTF-8, `;`,
   values in quotes) with these columns:
-    - `line` — line number in the input file;
+    - `line` — line number in the input file where the record starts;
     - `reason` — the reason, one value from the table below;
     - `column` — the column that caused the rejection (the first invalid one);
     - `value` — its value;
     - `raw` — the whole input row.
-- The files are overwritten on each run, the folder is `app.import.rejected-dir`.
+- **IMPORT-011** The files are overwritten on each run, the folder is `app.import.rejected-dir`.
 
-`reason` values (there are no others; the report groups rejected rows by them):
+**IMPORT-012** `reason` values (there are no others; the report groups rejected rows by them):
 
 | `reason` | File | When |
 |---|---|---|
@@ -439,12 +444,12 @@ GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
 
 **Rules**
 
-- Unknown parameter (`?foo=1`, `?minage=30` — names are case-sensitive) — `400`, `errors` has `parameter` with its
+- **SEARCH-001** Unknown parameter (`?foo=1`, `?minage=30` — names are case-sensitive) — `400`, `errors` has `parameter` with its
   name and `message` = `unknown parameter`. This way a typo in a name does not silently turn into a search without
   a filter.
-- A parameter is given twice (`?minAge=30&minAge=40`) — `400`, `message` = `duplicate parameter`.
-- `minAge` or `maxAge` is set — readers without age are not included. Not set — they are included.
-- `location` — tags are made with the same steps as reader tags in the import, but an invalid part is not dropped,
+- **SEARCH-002** A parameter is given twice (`?minAge=30&minAge=40`) — `400`, `message` = `duplicate parameter`.
+- **SEARCH-003** `minAge` or `maxAge` is set — readers without age are not included. Not set — they are included.
+- **SEARCH-004** `location` — tags are made with the same steps as reader tags in the import, but an invalid part is not dropped,
   it gives `400`: the client gets an error instead of a silent change of the filter:
     1. Split by comma.
     2. For each part: decode HTML entities once, replace U+00A0 with a space, trim spaces at the ends, replace
@@ -468,14 +473,14 @@ GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
   | `a,texas` | `400` |
   | `a` | `400` |
 
-  The search finds readers who have **all** the tags: for `austin,texas` — **both** `austin` **and** `texas`. A
+  **SEARCH-005** The search finds readers who have **all** the tags: for `austin,texas` — **both** `austin` **and** `texas`. A
   reader with only `texas` does not match. A tag that is not in the database — `200` with an empty `content`.
-- Only explicit ratings (`1`–`10`) are counted, the rating `0` is not counted.
-- A book is included in the result if it has **at least 2** explicit ratings from the selected readers. Why 2: 70% of
+- **SEARCH-006** Only explicit ratings (`1`–`10`) are counted, the rating `0` is not counted.
+- **SEARCH-007** A book is included in the result if it has **at least 2** explicit ratings from the selected readers. Why 2: 70% of
   books (129,488 of 185,842) have exactly one explicit rating, so with a limit of 1 the top of the list is books with
   a single "10". A limit of 3 is too high for small groups: in the main scenario (~100 readers, ~220 ratings) no
   book has 3 ratings, and 8 books have 2 ratings.
-- Without any parameters — top books among all readers, the first page.
+- **SEARCH-008** Without any parameters — top books among all readers, the first page.
 
 **Result item**
 
@@ -494,19 +499,19 @@ GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
 }
 ```
 
-- `averageRating` — the average explicit rating from the selected readers, rounded HALF_UP to 2 decimal places
+- **SEARCH-009** `averageRating` — the average explicit rating from the selected readers, rounded HALF_UP to 2 decimal places
   (`9.335` → `9.34`, `9.3333` → `9.33`). It is calculated in SQL: `ROUND(AVG(score), 2)`. In JSON it is a number.
 - `ratingsCount` — the number of these ratings.
 - `publicationYear` — `null` if the year is unknown.
 
 ### 4.3. Pagination and sorting
 
-- Sorting is fixed, there is no `sort` parameter: rounded `averageRating` (the same value as in the response)
+- **SEARCH-010** Sorting is fixed, there is no `sort` parameter: rounded `averageRating` (the same value as in the response)
   descending, then `ratingsCount` descending, then `isbn` ascending (so that the order is stable).
 - Sorting uses the rounded value: books with the same visible `averageRating` are always ordered by
   `ratingsCount`. With the exact value, a book with `9.3349` (2 ratings) would be above a book with `9.3333`
   (15 ratings), although both show `9.33`.
-- A page outside the result — `200` with an empty `content`.
+- **SEARCH-011** A page outside the result — `200` with an empty `content`.
 
 ```json
 {

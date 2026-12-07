@@ -3,11 +3,9 @@ build:
   services:
     - postgres:17
   variables:
-    POSTGRES_DB: university
-    POSTGRES_USER: university
-    POSTGRES_PASSWORD: university
-    SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/university
-    SPRING_DATASOURCE_USERNAME: university
-    SPRING_DATASOURCE_PASSWORD: university
+    POSTGRES_DB: book_rec_service
+    POSTGRES_USER: admin
+    POSTGRES_PASSWORD: admin
+    SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/book_rec_service
   script:
     - mvn package
