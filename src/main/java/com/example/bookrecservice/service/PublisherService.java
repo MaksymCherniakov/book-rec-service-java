@@ -1,0 +1,55 @@
+package com.example.bookrecservice.service;
+
+import com.example.bookrecservice.dto.PublisherDto;
+import com.example.bookrecservice.mapper.PublisherMapper;
+import com.example.bookrecservice.model.Publisher;
+import com.example.bookrecservice.repository.PublisherRepository;
+import jakarta.persistence.EntityNotFoundException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class PublisherService {
+
+    private final PublisherRepository publisherRepository;
+    private final PublisherMapper     publisherMapper;
+
+    public PublisherService(PublisherRepository publisherRepository, PublisherMapper publisherMapper) {
+        this.publisherRepository = publisherRepository;
+        this.publisherMapper     = publisherMapper;
+    }
+
+    public Page<PublisherDto> findAll(Pageable pageable) {
+        return publisherRepository.findAll(pageable).map(publisherMapper::toDto);
+    }
+
+    public PublisherDto findById(Long id) {
+        return publisherMapper.toDto(getPublisher(id));
+    }
+
+    @Transactional
+    public PublisherDto create(String name) {
+        return publisherMapper.toDto(publisherRepository.save(new Publisher(name)));
+    }
+
+    @Transactional
+    public PublisherDto update(Long id, String name) {
+        Publisher publisher = getPublisher(id);
+        publisher.setName(name);
+        return publisherMapper.toDto(publisher);
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        publisherRepository.deleteById(id);
+    }
+
+    private Publisher getPublisher(Long id) {
+        return publisherRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Publisher %d not found".formatted(id)));
+    }
+
+}

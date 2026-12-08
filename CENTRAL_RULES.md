@@ -3,32 +3,25 @@
 ## Stack
 - Java 25+
 - Spring Boot 4.x
-- Spring MVC + Thymeleaf
+- Spring MVC (REST API, JSON)
 - Spring Data JPA
 - PostgreSQL
 - Flyway
-- Thymaleaf, Bootstrap 5
 - Docker Compose
 - Maven
 
 ## Conventions
 - Packages: model, repository, service, controller, dto, config
 - Controllers must not contain business logic
-- Use DTOs for forms and API boundaries
+- Use DTOs for API boundaries
 - Validate input with Jakarta Validation
 
 ### Date/Time
 - Use `java.time.Instant` for timestamps (e.g. `createdAt`, `lastUpdated`, `eventDate`). Do not use `LocalDateTime` for
   them.
-- In Thymeleaf, format an `Instant` with an explicit zone: `#temporals.format(value, 'dd MMM yyyy HH:mm', 'UTC')`.
-- Ideally, show timestamps in the time zone of the client's browser, not a fixed zone. Render the `Instant` as an ISO
-  string (e.g. `<time th:datetime="${value}">`) and let the browser format it (`Intl.DateTimeFormat` /
-  `toLocaleString`). Keep the explicit-zone `#temporals.format(..., 'UTC')` text inside the tag as a fallback for when
-  JavaScript is off.
 
 ### Optional numeric values (e.g. salary)
 - Use wrapper types (`Integer`, `Long`) and `null` to mean "not provided". Do not use `0` as a marker.
-- Keep the HTML `min` attribute consistent with the validation (`min="1"` for `@Positive`).
 
 ### Variable Naming
 - State and Value Transitions: Always use `current` and `previous` prefixes when dealing with changing values, state
@@ -39,6 +32,7 @@
 - Use method references (`Type::method`) instead of lambdas that only call one method
   (`item -> item.method()`).
 - Keep code simple: plain loops and explicit code over generic helpers and clever abstractions.
+- Do not use `var`: write the type of every local variable and loop variable (`Optional<Author> author = ...`).
 
 ### Database Queries (avoid N+1)
 - Never call a repository method inside a loop (`for`, `forEach`, `stream().map(...)`). Fetch all the data with one
@@ -50,12 +44,12 @@
 - Write `@Query` strings as Java text blocks (`"""`), one clause per line (`SELECT`, `FROM`, `WHERE`, `GROUP BY`, ...).
   Do not build queries with `+` string concatenation.
 
-### Reading data for views
+### Reading data
 - For simple reads that only load records with their linked entities, without conditions (no filtering, grouping
   or calculations), use `@EntityGraph(attributePaths = ...)` on a built-in or derived repository method
   (e.g. `findAll(Sort)`). In all other cases write the query with `@Query`.
 - Repositories return entities; the service maps them to DTOs (e.g. in a private static mapping method), so
-  controllers and templates never get entities.
+  controllers never get entities.
 
 ### Query formatting
 - Write all query keywords in UPPERCASE: `SELECT`, `FROM`, `JOIN`, `WHERE`, `AND`, `OR`, `IN`, `IS NULL`, `BETWEEN`,
@@ -83,7 +77,7 @@
   - `com.[project-name].repository` (Spring Data interfaces)
   - `com.[project-name].service` (business logic, transaction management)
   - `com.[project-name].controller` (Spring MVC controllers)
-  - `com.[project-name].dto` (form backing objects / DTOs)
+  - `com.[project-name].dto` (request and response DTOs)
   - `com.[project-name].config` (Spring configuration)
 
 ## Dependencies & pom.xml Management
@@ -93,7 +87,6 @@
   - `spring-boot-starter-webmvc` (Spring MVC; called `spring-boot-starter-web` before Spring Boot 4)
   - `spring-boot-starter-flyway` (in Spring Boot 4 Flyway needs its own starter, `flyway-core` alone is not enough)
   - `org.flywaydb:flyway-database-postgresql`
-  - `spring-boot-starter-thymeleaf`
   - `spring-boot-starter-validation`
   - `org.postgresql:postgresql`
 - Whenever adding new entities or features that require third-party or Spring libraries, the agent MUST first verify
@@ -108,7 +101,7 @@
   compatibility with Spring Boot 4.x and Jakarta EE 11 (`jakarta.persistence.*`, `jakarta.validation.*`).
 
 ## Tooling & MCP
-- Use **Context7 MCP** to query official and up-to-date Spring Boot and Thymeleaf documentation whenever unsure about
+- Use **Context7 MCP** to query official and up-to-date Spring Boot documentation whenever unsure about
   syntax, deprecations, or configuration
 
 ## Testing
