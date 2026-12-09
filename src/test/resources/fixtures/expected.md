@@ -29,7 +29,7 @@ Typical good and bad rows of the dataset for the rules of SPEC.md section 2. Row
 - good: `"B00009ANY9";"Cane River";...` → ASIN, valid
 - bad: `"3518365479<90";"Suhrkamp TaschenbÃ?Â¼cher, Nr.47, Frost";...` → `ERROR` `invalid isbn`
 - duplicate: `"042511774X";"Breathing Lessons";...` and later `"042511774x";"Breathing Lessons";...` → the first
-  row stays; other columns are the same → `INFO` `duplicate isbn`
+  row stays, the other row is rejected: `ERROR` `duplicate isbn`
 
 **Book-Title**
 
@@ -68,7 +68,7 @@ Typical good and bad rows of the dataset for the rules of SPEC.md section 2. Row
 **User-ID**
 
 - bad: `abc`, `-5` → `ERROR` `invalid user id`
-- duplicate with a different `Age` → the first row stays, `ERROR` `duplicate user id`
+- duplicate (the same `User-ID` again) → the first row stays, the other row is rejected: `ERROR` `duplicate user id`
 
 **Age**
 
@@ -115,4 +115,4 @@ Typical good and bad rows of the dataset for the rules of SPEC.md section 2. Row
 **Duplicates**
 
 - `"26055";"014=0270590";"8"` and `"26055";"0140270590";"0"` → `8` stays, `ERROR` `duplicate rating`
-- `"84784";"01401.77396";"8"` and `"84784";"0140177396";"8"` → the first stays, `INFO` `duplicate rating`
+- `"84784";"01401.77396";"8"` and `"84784";"0140177396";"8"` → the first stays, `ERROR` `duplicate rating`

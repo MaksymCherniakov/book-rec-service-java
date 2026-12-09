@@ -113,8 +113,7 @@ rejected (`unknown isbn`).
     3. valid ISBN-10 `^[0-9]{9}[0-9X]$` or ASIN `^B[0-9A-Z]{9}$`. The check digit is not checked.
 - **BOOK-003** Invalid (`3518365479<90`) — `ERROR` (`invalid isbn`), the row is rejected.
 - **BOOK-004** Duplicate after normalization (`042511774X` / `042511774x`): the first **valid** row stays, the others are
-  rejected and written to `rejected-books.csv` (`duplicate isbn`).
-  Other columns are the same — `INFO`, they are different — `ERROR` with the ISBN and the column names.
+  rejected and written to `rejected-books.csv` (`duplicate isbn`). The values of the other columns are not compared.
 
 **`Book-Title`**
 
@@ -164,8 +163,7 @@ rejected (`unknown isbn`).
 
 - **READER-001** Trim spaces. Valid — an integer `> 0`, otherwise `ERROR` (`invalid user id`), the row is rejected.
 - **READER-002** Duplicate: the first **valid** row stays, the others are rejected and written to `rejected-users.csv`
-  (`duplicate user id`). Other columns are the same — `INFO`, they are different — `ERROR` with the `User-ID` and
-  the column names.
+  (`duplicate user id`). The values of the other columns are not compared.
 
 **`Age`**
 
@@ -234,8 +232,7 @@ column — `empty column`.
 **Duplicate (reader + ISBN after normalization)**
 
 - **RATING-007** The row with the highest rating stays (if they are equal — the first one), the others are rejected and written
-  to `rejected-ratings.csv` (`duplicate rating`). Equal ratings — `INFO`, different ones — `ERROR` with the
-  `User-ID`, the ISBN and both values.
+  to `rejected-ratings.csv` (`duplicate rating`).
 
 ### 2.6. Running the import and the import report
 
@@ -255,8 +252,8 @@ column — `empty column`.
 
 - **IMPORT-006** The import does not stop on a bad row.
 - **IMPORT-007** `INFO` — the row is imported, maybe with a corrected value (`NULL` instead of age or year, a dropped part of the
-  location), or an exact copy of an already imported row is rejected.
-- **IMPORT-008** `ERROR` — the row is rejected and its data did not get into the database, or duplicates have different values.
+  location).
+- **IMPORT-008** `ERROR` — the row is rejected and its data did not get into the database.
 - **IMPORT-009** At the end, a report for each file is written to the log: rows read, imported, rejected by reason, and the
   number of corrected values by column (`Age -> NULL: 1249`, `Year-Of-Publication -> NULL: 4619`).
 - **IMPORT-010** Rejected rows are written to `rejected-books.csv`, `rejected-users.csv`, `rejected-ratings.csv` (UTF-8, `;`,
@@ -598,23 +595,27 @@ only `0-9` and `A-Z`.
 - The limit is for both cases: import into an empty database and a repeated import into a full one.
 - Measurement conditions: PostgreSQL in Docker Compose, the developer's machine.
 
-**IMPORT-014** Insert technique: PostgreSQL `COPY ... FROM STDIN` through `CopyManager` of the PostgreSQL driver.
+**IMPORT-014** Insert technique: batched `INSERT` through JDBC with the driver option `reWriteBatchedInserts=true`.
 
-- The import reads a file row by row, cleans the row, and streams the valid rows with `COPY` into temporary staging
-  tables (they live until the end of the transaction). Then one set-based SQL statement per table moves the rows
-  from the staging table to the real one: `INSERT ... SELECT ... ON CONFLICT DO UPDATE` (the upsert of section 5.2),
-  and one `DELETE` per table removes the records that are not in the staging tables.
-- Why it is fast: `COPY` sends all rows of a table in one stream and one command. The database parses the command
-  once and does not wait for an answer after each row. The import of 1.7 million rows (271,000 books, 279,000
-  readers, 1,150,000 ratings, plus tags and links) does not make 1.7 million round trips, as a `save()` call in a loop
-  does. It also does not use Hibernate: no entities in memory, no dirty checking.
-- Why not `JdbcTemplate.batchUpdate` with `reWriteBatchedInserts=true`: it is faster than `save()`, but it still
-  binds and executes each row as a parameter, and the driver option is set in the datasource URL. `COPY` needs no
-  setting and is the fastest way to load rows into PostgreSQL.
+- The import reads a file row by row, cleans the row, and adds the valid rows with `PreparedStatement.addBatch()`
+  into temporary staging tables (they live until the end of the transaction). Every 5,000 rows the batch is sent with
+  `executeBatch()`. The driver option turns a batch into a few `INSERT ... VALUES (...), (...), ...` statements.
+  Then one set-based SQL statement per table moves the rows from the staging table to the real one:
+  `INSERT ... SELECT ... ON CONFLICT DO UPDATE` (the upsert of section 5.2), and one `DELETE` per table removes the
+  records that are not in the staging tables.
+- Why it is fast: the database gets thousands of rows in one statement and does not wait for an answer after each
+  row. The import of 1.7 million rows (271,000 books, 279,000 readers, 1,150,000 ratings, plus tags and links) does
+  not make 1.7 million round trips, as a `save()` call in a loop does. It also does not use Hibernate: no entities in
+  memory, no dirty checking.
+- The option is set in the datasource URL in `application.yaml`. Without it the import still works, but the driver
+  sends every row as a separate statement; on `books.csv` this was about 30% slower for loading the staging table.
+  A database URL that is set by an environment variable must have the option too.
+- Why not `COPY`: it is the fastest way to load rows into PostgreSQL, but it needs the classes of the PostgreSQL
+  driver (not standard JDBC) and its own text format for every value. The batched `INSERT` is plain JDBC, and
+  most of the time of the import is spent when the rows are moved from the staging tables to the real tables
+  (indexes and foreign keys), where the way of loading does not matter.
 - The `id`s are given by the database (`DEFAULT nextval(...)`) in `INSERT ... SELECT`. The step 50 of the sequences
   (section 3.1) is used by the services (CRUD, tests) and does not matter for the import.
-- `COPY` needs the PostgreSQL driver classes at compile time, so the driver dependency has the default (`compile`)
-  scope, not `runtime`.
 
 ### 5.2. Import idempotency
 

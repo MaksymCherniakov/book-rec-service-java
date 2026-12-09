@@ -10,12 +10,13 @@ import java.util.StringJoiner;
 import java.util.function.UnaryOperator;
 
 /**
- * The names of authors or publishers of one import. A value from the file is cleaned once: the next time the same
- * value comes, the name is taken from the map.
+ * The names of authors or publishers of one import. The map has the values of the valid rows of the file: a value that
+ * is already in the map is not cleaned again.
  * <p>
  * Names that are the same when the case is ignored give the same {@link NameValue}.
  * <p>
- * Add a value only when the whole row is valid: a rejected row must not create a name.
+ * {@link #parse} only cleans a value. A name becomes an entry of the directory when {@link #accept} is called, and it
+ * must be called only when the whole row is valid: a rejected row must not create a name.
  */
 final class NameDirectory {
 
@@ -38,7 +39,7 @@ final class NameDirectory {
     /**
      * @return the cleaned name, or an empty result if nothing is left of the value after cleaning
      */
-    Optional<NameValue> add(String value) {
+    Optional<NameValue> parse(String value) {
 
         NameValue known = namesByValue.get(value);
 
@@ -54,15 +55,19 @@ final class NameDirectory {
 
         String name = toTitleCase(cleaned);
 
-        NameValue nameValue = new NameValue(name, name.toLowerCase(Locale.ROOT));
-
-        namesByValue.put(value, nameValue);
-
-        return Optional.of(nameValue);
+        return Optional.of(new NameValue(name, name.toLowerCase(Locale.ROOT)));
 
     }
 
-    /** Every name once. */
+    /**
+     * @param value the value from the file that {@link #parse} was called with
+     * @param name  the result of {@link #parse}
+     */
+    void accept(String value, NameValue name) {
+        namesByValue.put(value, name);
+    }
+
+    /** Every accepted name once. */
     Set<NameValue> entries() {
         return new HashSet<>(namesByValue.values());
     }

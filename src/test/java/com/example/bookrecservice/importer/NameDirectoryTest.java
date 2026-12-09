@@ -22,11 +22,11 @@ class NameDirectoryTest {
     });
 
     @Test
-    void add_shouldReturnSameName_whenNamesDifferOnlyInCase() {
+    void parse_shouldReturnSameName_whenNamesDifferOnlyInCase() {
 
-        NameValue upperCase = authors.add("JOHN GRISHAM").orElseThrow();
-        NameValue mixedCase = authors.add("John Grisham").orElseThrow();
-        NameValue lowerCase = authors.add("john grisham").orElseThrow();
+        NameValue upperCase = authors.parse("JOHN GRISHAM").orElseThrow();
+        NameValue mixedCase = authors.parse("John Grisham").orElseThrow();
+        NameValue lowerCase = authors.parse("john grisham").orElseThrow();
 
         assertEquals(new NameValue("John Grisham", "john grisham"), upperCase);
         assertEquals(upperCase, mixedCase);
@@ -35,23 +35,23 @@ class NameDirectoryTest {
     }
 
     @Test
-    void add_shouldWriteCapitalFirstLetterAndSmallOthers_whenNameHasCapitalsInside() {
+    void parse_shouldWriteCapitalFirstLetterAndSmallOthers_whenNameHasCapitalsInside() {
 
-        assertEquals("Sean Mccann", authors.add("Sean McCann").orElseThrow().name());
-        assertEquals("Suzanne Fisher Staples", authors.add("SUZANNE FISHER STAPLES").orElseThrow().name());
+        assertEquals("Sean Mccann", authors.parse("Sean McCann").orElseThrow().name());
+        assertEquals("Suzanne Fisher Staples", authors.parse("SUZANNE FISHER STAPLES").orElseThrow().name());
 
     }
 
     @Test
-    void add_shouldCapitalizeFirstLetter_whenWordStartsWithSymbol() {
-        assertEquals("Not Applicable (Na )", publishers.add("NOT APPLICABLE (NA )").orElseThrow().name());
+    void parse_shouldCapitalizeFirstLetter_whenWordStartsWithSymbol() {
+        assertEquals("Not Applicable (Na )", publishers.parse("NOT APPLICABLE (NA )").orElseThrow().name());
     }
 
     @Test
-    void add_shouldFormatInitials_whenNameIsAuthor() {
+    void parse_shouldFormatInitials_whenNameIsAuthor() {
 
-        NameValue withDots   = authors.add("C.S. LEWIS").orElseThrow();
-        NameValue withSpaces = authors.add("C S Lewis").orElseThrow();
+        NameValue withDots   = authors.parse("C.S. LEWIS").orElseThrow();
+        NameValue withSpaces = authors.parse("C S Lewis").orElseThrow();
 
         assertEquals(new NameValue("C. S. Lewis", "c. s. lewis"), withDots);
         assertEquals(withDots, withSpaces);
@@ -59,25 +59,28 @@ class NameDirectoryTest {
     }
 
     @Test
-    void add_shouldNotFormatInitials_whenNameIsPublisher() {
-        assertEquals("Scholastic Inc.", publishers.add("SCHOLASTIC INC.").orElseThrow().name());
+    void parse_shouldNotFormatInitials_whenNameIsPublisher() {
+        assertEquals("Scholastic Inc.", publishers.parse("SCHOLASTIC INC.").orElseThrow().name());
     }
 
     @Test
-    void add_shouldCapitalizeEveryWord_whenNameIsPublisher() {
-        assertEquals("Book Of The Month Club", publishers.add("Book of the Month Club").orElseThrow().name());
+    void parse_shouldCapitalizeEveryWord_whenNameIsPublisher() {
+        assertEquals("Book Of The Month Club", publishers.parse("Book of the Month Club").orElseThrow().name());
     }
 
     @Test
-    void add_shouldReturnEmpty_whenNothingIsLeftAfterCleaning() {
-        assertEquals(Optional.empty(), authors.add(" \u00A0 "));
+    void parse_shouldReturnEmpty_whenNothingIsLeftAfterCleaning() {
+        assertEquals(Optional.empty(), authors.parse(" \u00A0 "));
     }
 
     @Test
-    void add_shouldCleanValueOnce_whenSameValueComesAgain() {
+    void parse_shouldCleanValueOnce_whenSameValueComesAgain() {
 
-        NameValue first  = countingDirectory.add("Name").orElseThrow();
-        NameValue second = countingDirectory.add("Name").orElseThrow();
+        NameValue first = countingDirectory.parse("Name").orElseThrow();
+
+        countingDirectory.accept("Name", first);
+
+        NameValue second = countingDirectory.parse("Name").orElseThrow();
 
         assertSame(first, second);
         assertEquals(1, cleanerCalls.get());
@@ -85,14 +88,23 @@ class NameDirectoryTest {
     }
 
     @Test
-    void entries_shouldReturnEachNameOnce_whenSpellingsRepeat() {
+    void entries_shouldReturnEachNameOnce_whenSpellingsAreAccepted() {
 
-        authors.add("Stan Berenstain");
-        authors.add("Jan Berenstain");
-        authors.add("STAN BERENSTAIN");
+        authors.accept("Stan Berenstain", authors.parse("Stan Berenstain").orElseThrow());
+        authors.accept("Jan Berenstain", authors.parse("Jan Berenstain").orElseThrow());
+        authors.accept("STAN BERENSTAIN", authors.parse("STAN BERENSTAIN").orElseThrow());
 
         assertEquals(Set.of(new NameValue("Stan Berenstain", "stan berenstain"),
                 new NameValue("Jan Berenstain", "jan berenstain")), authors.entries());
+
+    }
+
+    @Test
+    void entries_shouldNotContainName_whenNameWasOnlyParsed() {
+
+        authors.parse("Stan Berenstain");
+
+        assertEquals(Set.of(), authors.entries());
 
     }
 

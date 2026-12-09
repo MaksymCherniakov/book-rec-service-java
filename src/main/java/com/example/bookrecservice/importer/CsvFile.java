@@ -23,7 +23,7 @@ public final class CsvFile implements AutoCloseable {
 
     private static final char ESCAPE = '\\';
 
-    private static final CSVFormat FORMAT = CSVFormat.DEFAULT.builder()
+    static final CSVFormat FORMAT = CSVFormat.DEFAULT.builder()
             .setDelimiter(';')
             .setQuote('"')
             .setEscape(ESCAPE)
@@ -91,7 +91,6 @@ public final class CsvFile implements AutoCloseable {
         if (size == 0) {
             return 100;
         }
-
 
         return (int) (counting.bytesRead() * 100 / size);
 
