@@ -128,9 +128,10 @@ rejected (`unknown isbn`).
   spaces at the ends, replace several spaces with one.
 - **BOOK-008** Initials → format `C. S. Lewis`: add a space after a dot that comes before a letter (`C.S.` → `C. S.`); a word of
   one letter → capital letter with a dot (`C S Lewis` → `C. S. Lewis`).
-- **BOOK-009** Names that are the same when case is ignored are one author (`JOHN GRISHAM` / `John Grisham`). Spelling: the
-  first one in the file in mixed case; if all are in CAPITALS — each word starts with a capital letter
-  (`SUZANNE FISHER STAPLES` → `Suzanne Fisher Staples`).
+- **BOOK-009** Names that are the same when case is ignored are one author (`JOHN GRISHAM` / `John Grisham`). The name is
+  written with a capital first letter in every word and small other letters (`SUZANNE FISHER STAPLES` →
+  `Suzanne Fisher Staples`, `Sean McCann` → `Sean Mccann`). Words are separated by spaces. This way all spellings
+  of a name give the same text, and the result does not depend on the order of the rows.
 - **BOOK-010** Placeholders (`Not Applicable (Na )`, `Unknown`, `Anonymous`, `Various` — ~400 books) are not rejected: this is a
   normal author name, all these books get one author with this name. So the book and its ratings are not lost.
 
@@ -146,8 +147,10 @@ rejected (`unknown isbn`).
 
 - **BOOK-013** Cleaning: decode HTML entities once (`&amp;` → `&`, `&amp;lt;` → `&lt;`), replace U+00A0 with a space, trim
   spaces at the ends, replace several spaces with one.
-- **BOOK-014** Names that are the same when case is ignored are one publisher (`SCHOLASTIC` / `Scholastic`). Spelling: the first
-  one in the file in mixed case; if all are in CAPITALS — each word starts with a capital letter.
+- **BOOK-014** Names that are the same when case is ignored are one publisher (`SCHOLASTIC` / `Scholastic`). The name is
+  written with a capital first letter in every word and small other letters (`SCHOLASTIC` → `Scholastic`,
+  `Book of the Month Club` → `Book Of The Month Club`). Words are separated by spaces. This way all spellings of a
+  name give the same text, and the result does not depend on the order of the rows.
 - **BOOK-015** Placeholders (`Not Applicable`, `Unknown`, `N/A`) are not rejected: this is a normal publisher name.
 
 **`Image-URL-S`, `Image-URL-M`, `Image-URL-L`**
