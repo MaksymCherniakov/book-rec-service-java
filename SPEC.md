@@ -277,6 +277,11 @@ column — `empty column`.
 | `invalid rating` | `ratings.csv` | `Book-Rating` is not an integer `0`–`10` |
 | `duplicate rating` | `ratings.csv` | this reader's rating for this book is already taken from another row |
 
+**IMPORT-013** Progress: while a file is being read, the import writes an `INFO` line to the log each time another 5% of the
+file is read (file name, percent of the file read, rows read, imported, rejected, time since the start of the file).
+The percent is the share of the file bytes already read: the number of rows is not known before the file is read.
+Without the progress, a long import looks like a frozen application.
+
 ## 3. Domain model
 
 ### 3.1. Entities
@@ -584,6 +589,24 @@ only `0-9` and `A-Z`.
   total. We take the total duration.
 - The limit is for both cases: import into an empty database and a repeated import into a full one.
 - Measurement conditions: PostgreSQL in Docker Compose, the developer's machine.
+
+**IMPORT-014** Insert technique: PostgreSQL `COPY ... FROM STDIN` through `CopyManager` of the PostgreSQL driver.
+
+- The import reads a file row by row, cleans the row, and streams the valid rows with `COPY` into temporary staging
+  tables (they live until the end of the transaction). Then one set-based SQL statement per table moves the rows
+  from the staging table to the real one: `INSERT ... SELECT ... ON CONFLICT DO UPDATE` (the upsert of section 5.2),
+  and one `DELETE` per table removes the records that are not in the staging tables.
+- Why it is fast: `COPY` sends all rows of a table in one stream and one command. The database parses the command
+  once and does not wait for an answer after each row. The import of 1.7 million rows (271,000 books, 279,000
+  readers, 1,150,000 ratings, plus tags and links) does not make 1.7 million round trips, as a `save()` call in a loop
+  does. It also does not use Hibernate: no entities in memory, no dirty checking.
+- Why not `JdbcTemplate.batchUpdate` with `reWriteBatchedInserts=true`: it is faster than `save()`, but it still
+  binds and executes each row as a parameter, and the driver option is set in the datasource URL. `COPY` needs no
+  setting and is the fastest way to load rows into PostgreSQL.
+- The `id`s are given by the database (`DEFAULT nextval(...)`) in `INSERT ... SELECT`. The step 50 of the sequences
+  (section 3.1) is used by the services (CRUD, tests) and does not matter for the import.
+- `COPY` needs the PostgreSQL driver classes at compile time, so the driver dependency has the default (`compile`)
+  scope, not `runtime`.
 
 ### 5.2. Import idempotency
 
