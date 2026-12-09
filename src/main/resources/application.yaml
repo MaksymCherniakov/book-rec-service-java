@@ -20,3 +20,8 @@ spring:
   docker:
     compose:
       lifecycle-management: start-only
+
+app:
+  import:
+    input-dir: ./data
+    rejected-dir: ./rejected

@@ -33,6 +33,7 @@ build/
 
 ### Dataset ###
 /data/
+/rejected/
 
 ### Secrets ###
 .env
