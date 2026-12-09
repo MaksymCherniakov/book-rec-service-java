@@ -52,7 +52,7 @@ GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
 > A row with a corrected value (age or year → `NULL`, a dropped part of the location) is imported and is not
 > written to `rejected-*.csv`. The original value stays only in the log (`INFO` with the line number and the value).
 
-Every rule has an ID (`BOOK-005`). Code comments, tests and reviews refer to rules by these IDs.
+Every rule has an ID (`BOOK-005`). Reviews refer to rules by these IDs. Code comments do not: the numbering can change.
 
 ### 2.1. Files
 
@@ -73,6 +73,11 @@ Row parsing:
    column rules say so (`Book-Title`, `Book-Author`, `Publisher`, `Location`). The decoded result is not decoded
    again: `&amp;lt;` → `&lt;`, not `<`.
 5. **PARSE-005** The number of columns is not the same as in the header — `ERROR` `malformed row`, the row is rejected.
+
+**PARSE-007** The header (the first row) must have exactly the column names from the table above, in the same order, written
+the same way (`Book-Title`, not `book-title`). The import reads the columns by their position, so a changed order
+would write wrong data into the database. If a header is different, the import does not start and writes nothing to
+the database: `ERROR` with the file name, the expected header and the header from the file.
 
 **PARSE-006** Required test for the importer:
 
