@@ -97,6 +97,8 @@ class RatingImporter implements FileImporter {
                 progress.update(file.percentRead());
             }
 
+            progress.finish();
+
             rowImporter.finish();
 
         }

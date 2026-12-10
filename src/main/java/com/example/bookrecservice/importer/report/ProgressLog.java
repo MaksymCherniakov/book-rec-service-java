@@ -26,12 +26,22 @@ public final class ProgressLog {
             return;
         }
 
+        write(percentRead);
+
+        nextPercent = percentRead / STEP_PERCENT * STEP_PERCENT + STEP_PERCENT;
+
+    }
+
+    public void finish() {
+        write(100);
+    }
+
+    private void write(int percentRead) {
+
         if (LOG.isInfoEnabled()) {
             LOG.info("{} (file {} of {}): {}% read, rows processed {} of {}", report.fileName(), report.fileNumber(),
                     report.fileCount(), percentRead, report.rowsRead(), report.rowsTotal());
         }
-
-        nextPercent = percentRead / STEP_PERCENT * STEP_PERCENT + STEP_PERCENT;
 
     }
 
