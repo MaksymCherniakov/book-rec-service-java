@@ -31,6 +31,11 @@ class RatingImporterTest {
     private final Path usersFile   = FIXTURES.resolve("users.csv");
     private final Path ratingsFile = FIXTURES.resolve("ratings.csv");
 
+    // the place of every file in the import
+    private final int booksFileNumber   = 1;
+    private final int usersFileNumber   = 2;
+    private final int ratingsFileNumber = 3;
+
     // the readers and books of the fixtures, the ratings of the file may only use them
     private final Integer[] userIds = {900001, 900002, 900003, 900004, 900006, 900007};
     private final String[]  isbns   = {"039482492X", "096788330X", "042511774X", "0345339703", "0451524934",
@@ -63,8 +68,10 @@ class RatingImporterTest {
         connection   = DataSourceUtils.getConnection(dataSource);
         rejectedFile = rejectedDirectory.resolve("rejected-ratings.csv");
 
-        bookImporter.importFile(connection, booksFile, rejectedDirectory.resolve("rejected-books.csv"));
-        readerImporter.importFile(connection, usersFile, rejectedDirectory.resolve("rejected-users.csv"));
+        bookImporter.importFile(connection, booksFile, rejectedDirectory.resolve("rejected-books.csv"),
+                booksFileNumber);
+        readerImporter.importFile(connection, usersFile, rejectedDirectory.resolve("rejected-users.csv"),
+                usersFileNumber);
 
     }
 
@@ -76,7 +83,7 @@ class RatingImporterTest {
     @Test
     void importFile_shouldCountRowsByReason_whenFileHasInvalidRows() throws Exception {
 
-        FileReport report = importer.importFile(connection, ratingsFile, rejectedFile);
+        FileReport report = importer.importFile(connection, ratingsFile, rejectedFile, ratingsFileNumber);
 
         assertEquals(17, report.rowsRead());
         assertEquals(7, report.rowsImported());
@@ -95,7 +102,7 @@ class RatingImporterTest {
     @Test
     void importFile_shouldSaveRatingsThatPassTheRules_whenFileHasInvalidRows() throws Exception {
 
-        importer.importFile(connection, ratingsFile, rejectedFile);
+        importer.importFile(connection, ratingsFile, rejectedFile, ratingsFileNumber);
 
         assertEquals(7, countRatings());
 
@@ -104,7 +111,7 @@ class RatingImporterTest {
     @Test
     void importFile_shouldSaveZeroRating_whenRatingIsZero() throws Exception {
 
-        importer.importFile(connection, ratingsFile, rejectedFile);
+        importer.importFile(connection, ratingsFile, rejectedFile, ratingsFileNumber);
 
         assertEquals(0, scoreOf(900001, "096788330X"));
 
@@ -113,7 +120,7 @@ class RatingImporterTest {
     @Test
     void importFile_shouldKeepFirstRating_whenDuplicateIsLower() throws Exception {
 
-        importer.importFile(connection, ratingsFile, rejectedFile);
+        importer.importFile(connection, ratingsFile, rejectedFile, ratingsFileNumber);
 
         assertEquals(5, scoreOf(900002, "042511774X"));
 
@@ -122,7 +129,7 @@ class RatingImporterTest {
     @Test
     void importFile_shouldKeepHighestRating_whenDuplicateIsHigher() throws Exception {
 
-        importer.importFile(connection, ratingsFile, rejectedFile);
+        importer.importFile(connection, ratingsFile, rejectedFile, ratingsFileNumber);
 
         assertEquals(9, scoreOf(900003, "0345339703"));
 
@@ -131,7 +138,7 @@ class RatingImporterTest {
     @Test
     void importFile_shouldKeepOneRating_whenDuplicatesAreEqual() throws Exception {
 
-        importer.importFile(connection, ratingsFile, rejectedFile);
+        importer.importFile(connection, ratingsFile, rejectedFile, ratingsFileNumber);
 
         assertEquals(6, scoreOf(900004, "0451524934"));
 
@@ -140,7 +147,7 @@ class RatingImporterTest {
     @Test
     void importFile_shouldNormalizeIsbn_whenIsbnHasLowerCaseOrDash() throws Exception {
 
-        importer.importFile(connection, ratingsFile, rejectedFile);
+        importer.importFile(connection, ratingsFile, rejectedFile, ratingsFileNumber);
 
         assertEquals(7, scoreOf(900007, "B00009ANY9"));
         assertEquals(10, scoreOf(900007, "0345339703"));
@@ -150,7 +157,7 @@ class RatingImporterTest {
     @Test
     void importFile_shouldNotSaveRating_whenReaderOrBookIsUnknown() throws Exception {
 
-        importer.importFile(connection, ratingsFile, rejectedFile);
+        importer.importFile(connection, ratingsFile, rejectedFile, ratingsFileNumber);
 
         assertNull(scoreOfOrNull(900006, "B00009ANY9"));
         assertNull(scoreOfOrNull(900006, "0000000000"));
@@ -160,7 +167,7 @@ class RatingImporterTest {
     @Test
     void importFile_shouldWriteRejectedRows_whenFileHasInvalidRows() throws Exception {
 
-        importer.importFile(connection, ratingsFile, rejectedFile);
+        importer.importFile(connection, ratingsFile, rejectedFile, ratingsFileNumber);
 
         List<String> lines = Files.readAllLines(rejectedFile);
 
@@ -173,9 +180,9 @@ class RatingImporterTest {
     @Test
     void importFile_shouldNotDuplicateData_whenImportRunsTwice() throws Exception {
 
-        importer.importFile(connection, ratingsFile, rejectedFile);
+        importer.importFile(connection, ratingsFile, rejectedFile, ratingsFileNumber);
 
-        FileReport secondReport = importer.importFile(connection, ratingsFile, rejectedFile);
+        FileReport secondReport = importer.importFile(connection, ratingsFile, rejectedFile, ratingsFileNumber);
 
         assertEquals(7, countRatings());
         assertEquals(7, secondReport.rowsImported());

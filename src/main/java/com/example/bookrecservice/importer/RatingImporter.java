@@ -36,8 +36,6 @@ import java.util.Set;
 @SuppressWarnings("SqlResolve")
 class RatingImporter implements FileImporter {
 
-    private static final int FILE_NUMBER = 3;
-
     private static final String CREATE_STAGING_RATING = """
             CREATE TEMP TABLE IF NOT EXISTS staging_rating
             (
@@ -51,7 +49,7 @@ class RatingImporter implements FileImporter {
 
     private static final String INSERT_RATING = """
             INSERT INTO staging_rating (user_id, isbn, score)
-            VALUES (CAST(? AS INTEGER), ?, CAST(? AS SMALLINT))
+            VALUES (?, ?, ?)
             """;
 
     private static final String ANALYZE_STAGING_RATING = "ANALYZE staging_rating";
@@ -73,7 +71,7 @@ class RatingImporter implements FileImporter {
             """;
 
     @Override
-    public FileReport importFile(Connection connection, Path inputFile, Path rejectedFile)
+    public FileReport importFile(Connection connection, Path inputFile, Path rejectedFile, int fileNumber)
             throws IOException, SQLException {
 
         SqlStatements.execute(connection, CREATE_STAGING_RATING, TRUNCATE_STAGING_RATING);
@@ -84,7 +82,7 @@ class RatingImporter implements FileImporter {
             totalRows = counted.countRows();
         }
 
-        FileReport   report  = new FileReport(inputFile.getFileName().toString(), FILE_NUMBER,
+        FileReport   report  = new FileReport(inputFile.getFileName().toString(), fileNumber,
                                        DatasetImporter.FILE_COUNT, totalRows);
         Set<Integer> userIds = loadUserIds(connection);
         Set<String>  isbns   = loadIsbns(connection);
@@ -171,7 +169,7 @@ class RatingImporter implements FileImporter {
         private void finish() throws SQLException {
 
             for (PendingRating rating : pendingRatings.values()) {
-                ratingInsert.row(Integer.toString(rating.userId()), rating.isbn(), Integer.toString(rating.score()));
+                ratingInsert.row(rating.userId(), rating.isbn(), rating.score());
                 report.rowImported();
             }
 

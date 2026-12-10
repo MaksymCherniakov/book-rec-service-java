@@ -122,17 +122,17 @@ In the database after the import: 271,061 books, 97,681 authors, 16,557 publishe
 
 | File | Import into an empty database | Repeated import |
 |---|---|---|
-| `books.csv` | 0:00:17 | 0:00:12 |
-| `users.csv` | 0:00:28 | 0:00:14 |
-| `ratings.csv` | 0:00:31 | 0:00:15 |
-| Total (with deleting the rows that are not in the files) | **0:01:21** | **0:00:48** |
+| `books.csv` | 0:00:19 | 0:00:13 |
+| `users.csv` | 0:00:27 | 0:00:13 |
+| `ratings.csv` | 0:00:31 | 0:00:14 |
+| Total (with deleting the rows that are not in the files) | **0:01:25** | **0:00:47** |
 
 The limit is 10 minutes (SPEC.md, section 5.1). The report of one file in the log looks like this:
 
 ```json
 {
   "file" : "users.csv",
-  "duration" : "0:00:28",
+  "duration" : "0:00:27",
   "read" : 278858,
   "imported" : 278763,
   "errors" : {

@@ -31,8 +31,6 @@ import java.util.Set;
 @SuppressWarnings("SqlResolve")
 class ReaderImporter implements FileImporter {
 
-    private static final int FILE_NUMBER = 2;
-
     private static final String UNKNOWN_AGE = "NULL";
 
     private static final String CREATE_STAGING_TAG = """
@@ -64,12 +62,12 @@ class ReaderImporter implements FileImporter {
 
     private static final String INSERT_READER = """
             INSERT INTO staging_reader (user_id, age)
-            VALUES (CAST(? AS INTEGER), CAST(? AS SMALLINT))
+            VALUES (?, ?)
             """;
 
     private static final String INSERT_READER_TAG = """
             INSERT INTO staging_reader_tag (user_id, tag_name)
-            VALUES (CAST(? AS INTEGER), ?)
+            VALUES (?, ?)
             """;
 
     private static final String ANALYZE_STAGING_TAG = "ANALYZE staging_tag";
@@ -106,7 +104,7 @@ class ReaderImporter implements FileImporter {
             """;
 
     @Override
-    public FileReport importFile(Connection connection, Path inputFile, Path rejectedFile)
+    public FileReport importFile(Connection connection, Path inputFile, Path rejectedFile, int fileNumber)
             throws IOException, SQLException {
 
         SqlStatements.execute(connection, CREATE_STAGING_TAG, CREATE_STAGING_READER, CREATE_STAGING_READER_TAG,
@@ -118,7 +116,7 @@ class ReaderImporter implements FileImporter {
             totalRows = counted.countRows();
         }
 
-        FileReport  report   = new FileReport(inputFile.getFileName().toString(), FILE_NUMBER,
+        FileReport  report   = new FileReport(inputFile.getFileName().toString(), fileNumber,
                                        DatasetImporter.FILE_COUNT, totalRows);
         Set<String> tagNames = new HashSet<>();
 
@@ -158,7 +156,8 @@ class ReaderImporter implements FileImporter {
         private final LocationParser    locations       = new LocationParser();
         private final Set<Integer>      importedUserIds = new HashSet<>();
 
-        private RowImporter(Connection connection, Path rejectedFile, FileReport report, Set<String> tagNames) throws IOException, SQLException {
+        private RowImporter(Connection connection, Path rejectedFile, FileReport report, Set<String> tagNames)
+                throws IOException, SQLException {
 
             this.report          = report;
             this.tagNames        = tagNames;
@@ -233,11 +232,11 @@ class ReaderImporter implements FileImporter {
 
             }
 
-            readerInsert.row(userId.toString(), age == null ? null : age.toString());
+            readerInsert.row(userId, age);
 
             for (String tag : location.tags()) {
                 tagNames.add(tag);
-                readerTagInsert.row(userId.toString(), tag);
+                readerTagInsert.row(userId, tag);
             }
 
             report.rowImported();

@@ -49,10 +49,10 @@ public final class BatchInsert implements AutoCloseable {
     /**
      * @param values column values in the order of the {@code INSERT}, {@code null} is written as NULL
      */
-    public void row(String... values) throws SQLException {
+    public void row(Object... values) throws SQLException {
 
         for (int index = 0; index < values.length; index++) {
-            statement.setString(index + 1, values[index]);
+            statement.setObject(index + 1, values[index]);
         }
 
         statement.addBatch();

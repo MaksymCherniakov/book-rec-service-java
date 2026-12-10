@@ -74,12 +74,16 @@ class DatasetImporter {
 
             List<FileReport> reports = new ArrayList<>();
 
+            int fileNumber = 0;
+
             for (Map.Entry<String, FileImporter> entry : importers.entrySet()) {
 
                 String file = entry.getKey();
 
+                fileNumber++;
+
                 logStart(file);
-                reports.add(entry.getValue().importFile(connection, inputFile(file), rejectedFile(file)));
+                reports.add(entry.getValue().importFile(connection, inputFile(file), rejectedFile(file), fileNumber));
                 logFinish(file, reports.getLast());
 
             }

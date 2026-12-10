@@ -12,9 +12,7 @@ import java.sql.SQLException;
  */
 interface FileImporter {
 
-    /**
-     * @param rejectedFile the file for the rows that did not pass the rules
-     */
-    FileReport importFile(Connection connection, Path inputFile, Path rejectedFile) throws IOException, SQLException;
+    FileReport importFile(Connection connection, Path inputFile, Path rejectedFile, int fileNumber)
+            throws IOException, SQLException;
 
 }

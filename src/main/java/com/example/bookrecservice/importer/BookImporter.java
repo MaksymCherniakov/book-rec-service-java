@@ -37,8 +37,6 @@ import java.util.Set;
 @SuppressWarnings("SqlResolve")
 class BookImporter implements FileImporter {
 
-    private static final int FILE_NUMBER = 1;
-
     /** All columns except the year. */
     private static final Set<BookColumn> REQUIRED_COLUMNS = EnumSet.complementOf(EnumSet.of(BookColumn.YEAR));
 
@@ -82,7 +80,7 @@ class BookImporter implements FileImporter {
     private static final String INSERT_BOOK = """
             INSERT INTO staging_book (isbn, title, author_name, publisher_name, publication_year, image_url_small,
                 image_url_medium, image_url_large)
-            VALUES (?, ?, ?, ?, CAST(? AS SMALLINT), ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """;
 
     private static final String ANALYZE_STAGING_AUTHOR = "ANALYZE staging_author";
@@ -133,7 +131,7 @@ class BookImporter implements FileImporter {
             """;
 
     @Override
-    public FileReport importFile(Connection connection, Path inputFile, Path rejectedFile)
+    public FileReport importFile(Connection connection, Path inputFile, Path rejectedFile, int fileNumber)
             throws IOException, SQLException {
 
         SqlStatements.execute(connection, CREATE_STAGING_AUTHOR, CREATE_STAGING_PUBLISHER, CREATE_STAGING_BOOK,
@@ -145,7 +143,7 @@ class BookImporter implements FileImporter {
             totalRows = counted.countRows();
         }
 
-        FileReport    report     = new FileReport(inputFile.getFileName().toString(), FILE_NUMBER,
+        FileReport    report     = new FileReport(inputFile.getFileName().toString(), fileNumber,
                                            DatasetImporter.FILE_COUNT, totalRows);
         NameDirectory authors    = NameDirectory.authors();
         NameDirectory publishers = NameDirectory.publishers();
@@ -287,7 +285,7 @@ class BookImporter implements FileImporter {
             publishers.accept(row.get(BookColumn.PUBLISHER), publisher.get());
 
             bookInsert.row(isbn.get(), title, author.get().name(), publisher.get().name(),
-                    year == null ? null : year.toString(), urls.get(0), urls.get(1), urls.get(2));
+                    year, urls.get(0), urls.get(1), urls.get(2));
 
             report.rowImported();
 

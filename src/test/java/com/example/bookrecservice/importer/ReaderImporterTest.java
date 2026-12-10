@@ -26,7 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 @Import(ReaderImporter.class)
 class ReaderImporterTest {
 
-    private final Path usersFile = Path.of("src", "test", "resources", "fixtures", "import", "users.csv");
+    private final Path usersFile  = Path.of("src", "test", "resources", "fixtures", "import", "users.csv");
+    private final int  fileNumber = 2;
 
     // the readers that must be imported from the file
     private final Integer[] importedUserIds = {900001, 900002, 900003, 900004, 900006, 900007};
@@ -60,7 +61,7 @@ class ReaderImporterTest {
     @Test
     void importFile_shouldCountRowsByReason_whenFileHasInvalidRows() throws Exception {
 
-        FileReport report = importer.importFile(connection, usersFile, rejectedFile);
+        FileReport report = importer.importFile(connection, usersFile, rejectedFile, fileNumber);
 
         assertEquals(10, report.rowsRead());
         assertEquals(6, report.rowsImported());
@@ -77,7 +78,7 @@ class ReaderImporterTest {
     @Test
     void importFile_shouldSaveReadersThatPassTheRules_whenFileHasInvalidRows() throws Exception {
 
-        importer.importFile(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile, fileNumber);
 
         assertEquals(6, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM reader WHERE user_id = ANY (?)",
                 Integer.class, (Object) importedUserIds));
@@ -87,7 +88,7 @@ class ReaderImporterTest {
     @Test
     void importFile_shouldSaveAge_whenAgeIsValid() throws Exception {
 
-        importer.importFile(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile, fileNumber);
 
         assertEquals(18, ageOf(900002));
 
@@ -96,7 +97,7 @@ class ReaderImporterTest {
     @Test
     void importFile_shouldSaveNullAge_whenAgeIsNullOrNotValid() throws Exception {
 
-        importer.importFile(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile, fileNumber);
 
         assertNull(ageOf(900001));
         assertNull(ageOf(900003));
@@ -106,7 +107,7 @@ class ReaderImporterTest {
     @Test
     void importFile_shouldLinkReaderToTags_whenLocationHasSeveralParts() throws Exception {
 
-        importer.importFile(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile, fileNumber);
 
         assertEquals(Set.of("austintest", "texastest", "usatest"), tagsOf(900004));
 
@@ -115,7 +116,7 @@ class ReaderImporterTest {
     @Test
     void importFile_shouldLinkTagOnce_whenTagRepeatsInLocation() throws Exception {
 
-        importer.importFile(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile, fileNumber);
 
         assertEquals(Set.of("barcelonatest", "spaintest"), tagsOf(900006));
 
@@ -124,7 +125,7 @@ class ReaderImporterTest {
     @Test
     void importFile_shouldSplitPartBySlash_whenPartHasSlash() throws Exception {
 
-        importer.importFile(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile, fileNumber);
 
         assertEquals(Set.of("ferrolt", "spaint", "alabamat"), tagsOf(900007));
 
@@ -133,7 +134,7 @@ class ReaderImporterTest {
     @Test
     void importFile_shouldKeepValidParts_whenLocationHasEmptyPart() throws Exception {
 
-        importer.importFile(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile, fileNumber);
 
         assertEquals(Set.of("westontest"), tagsOf(900003));
 
@@ -142,7 +143,7 @@ class ReaderImporterTest {
     @Test
     void importFile_shouldKeepFirstRow_whenUserIdIsDuplicated() throws Exception {
 
-        importer.importFile(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile, fileNumber);
 
         assertEquals(Set.of("teststadt", "testland"), tagsOf(900002));
 
@@ -151,7 +152,7 @@ class ReaderImporterTest {
     @Test
     void importFile_shouldNotCreateTag_whenOnlyRejectedRowHasIt() throws Exception {
 
-        importer.importFile(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile, fileNumber);
 
         assertEquals(0, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM tag WHERE name IN ('parisx', 'francex', 'otherx', 'placex', 'shortx')",
@@ -162,7 +163,7 @@ class ReaderImporterTest {
     @Test
     void importFile_shouldWriteRejectedRows_whenFileHasInvalidRows() throws Exception {
 
-        importer.importFile(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile, fileNumber);
 
         List<String> lines = Files.readAllLines(rejectedFile);
 
@@ -176,10 +177,10 @@ class ReaderImporterTest {
     @Test
     void importFile_shouldNotDuplicateData_whenImportRunsTwice() throws Exception {
 
-        importer.importFile(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile, fileNumber);
         int linksAfterFirstRun = countLinks();
 
-        FileReport secondReport = importer.importFile(connection, usersFile, rejectedFile);
+        FileReport secondReport = importer.importFile(connection, usersFile, rejectedFile, fileNumber);
 
         assertEquals(6, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM reader WHERE user_id = ANY (?)",
                 Integer.class, (Object) importedUserIds));
