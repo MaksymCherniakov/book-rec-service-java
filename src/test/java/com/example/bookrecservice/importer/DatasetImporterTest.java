@@ -2,6 +2,8 @@ package com.example.bookrecservice.importer;
 
 import com.example.bookrecservice.PostgresDataJpaTest;
 import com.example.bookrecservice.config.ImportProperties;
+import com.example.bookrecservice.importer.db.StaleRows;
+import com.example.bookrecservice.importer.report.FileReport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

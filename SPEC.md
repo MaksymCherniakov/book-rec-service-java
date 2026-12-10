@@ -254,12 +254,16 @@ column — `empty column`.
 - **IMPORT-007** `INFO` — the row is imported, maybe with a corrected value (`NULL` instead of age or year, a dropped part of the
   location).
 - **IMPORT-008** `ERROR` — the row is rejected and its data did not get into the database.
+- **IMPORT-008a** The `INFO` and `ERROR` messages about single rows are not shown by default (there can be hundreds of
+  thousands of them; every rejected row is in `rejected-*.csv` with its description). They are shown in the console with
+  the argument `--logging.level.import-rows=INFO`. The progress and the report of each file are always shown.
 - **IMPORT-009** At the end, a report for each file is written to the log: rows read, imported, rejected by reason, and the
   number of corrected values by column (`Age -> NULL: 1249`, `Year-Of-Publication -> NULL: 4619`).
 - **IMPORT-010** Rejected rows are written to `rejected-books.csv`, `rejected-users.csv`, `rejected-ratings.csv` (UTF-8, `;`,
   values in quotes) with these columns:
     - `line` — line number in the input file where the record starts;
     - `reason` — the reason, one value from the table below;
+    - `description` — the text of the "When" column of that table, so the file explains the error without this document;
     - `column` — the column that caused the rejection (the first invalid one);
     - `value` — its value;
     - `raw` — the whole input row.
@@ -283,7 +287,8 @@ column — `empty column`.
 | `duplicate rating` | `ratings.csv` | this reader's rating for this book is already taken from another row |
 
 **IMPORT-013** Progress: while a file is being read, the import writes an `INFO` line to the log each time another 5% of the
-file is read (file name, percent of the file read, rows read, imported, rejected, time since the start of the file).
+file is read (file name and its number of the total, percent of the file read, rows read, imported, rejected
+(the number of `ERROR`), corrected values (the number of `INFO`), time since the start of the file as `m:ss`).
 The percent is the share of the file bytes already read: the number of rows is not known before the file is read.
 Without the progress, a long import looks like a frozen application.
 

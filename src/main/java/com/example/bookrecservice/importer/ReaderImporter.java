@@ -1,5 +1,18 @@
 package com.example.bookrecservice.importer;
 
+import com.example.bookrecservice.importer.clean.LocationParser;
+import com.example.bookrecservice.importer.clean.LocationTags;
+import com.example.bookrecservice.importer.clean.ReaderValues;
+import com.example.bookrecservice.importer.csv.CsvFile;
+import com.example.bookrecservice.importer.csv.CsvRow;
+import com.example.bookrecservice.importer.csv.ReaderColumn;
+import com.example.bookrecservice.importer.db.BatchInsert;
+import com.example.bookrecservice.importer.db.SqlStatements;
+import com.example.bookrecservice.importer.report.FileReport;
+import com.example.bookrecservice.importer.report.ProgressLog;
+import com.example.bookrecservice.importer.report.RejectReason;
+import com.example.bookrecservice.importer.report.RejectedRowWriter;
+import com.example.bookrecservice.importer.report.RowLog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -21,6 +34,8 @@ import java.util.Set;
 class ReaderImporter {
 
     private static final Logger LOG = LoggerFactory.getLogger(ReaderImporter.class);
+
+    private static final int FILE_NUMBER = 2;
 
     private static final String UNKNOWN_AGE = "NULL";
 
@@ -99,7 +114,8 @@ class ReaderImporter {
         SqlStatements.execute(connection, CREATE_STAGING_TAG, CREATE_STAGING_READER, CREATE_STAGING_READER_TAG,
                 TRUNCATE_STAGING_TABLES);
 
-        FileReport  report   = new FileReport(inputFile.getFileName().toString());
+        FileReport  report   = new FileReport(inputFile.getFileName().toString(), FILE_NUMBER,
+                                       DatasetImporter.FILE_COUNT);
         Set<String> tagNames = new HashSet<>();
 
         try (CsvFile file = CsvFile.openReaders(inputFile);
@@ -197,8 +213,8 @@ class ReaderImporter {
 
                 report.valueCorrected(ReaderColumn.AGE.csvName() + " -> NULL");
 
-                if (LOG.isInfoEnabled()) {
-                    LOG.info("{} line {}: age {} -> NULL, user {}", report.fileName(), row.line(),
+                if (RowLog.LOG.isInfoEnabled()) {
+                    RowLog.LOG.info("{} line {}: age {} -> NULL, user {}", report.fileName(), row.line(),
                             row.get(ReaderColumn.AGE), userId);
                 }
 
@@ -208,8 +224,8 @@ class ReaderImporter {
 
                 report.valueCorrected(ReaderColumn.LOCATION.csvName() + " -> part dropped");
 
-                if (LOG.isInfoEnabled()) {
-                    LOG.info("{} line {}: part of location '{}' dropped, user {}", report.fileName(), row.line(),
+                if (RowLog.LOG.isInfoEnabled()) {
+                    RowLog.LOG.info("{} line {}: part of location '{}' dropped, user {}", report.fileName(), row.line(),
                             row.get(ReaderColumn.LOCATION), userId);
                 }
 

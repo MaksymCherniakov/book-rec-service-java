@@ -1,6 +1,9 @@
 package com.example.bookrecservice.importer;
 
 import com.example.bookrecservice.config.ImportProperties;
+import com.example.bookrecservice.importer.csv.CsvFile;
+import com.example.bookrecservice.importer.db.StaleRows;
+import com.example.bookrecservice.importer.report.FileReport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -26,6 +29,9 @@ import java.util.List;
 class DatasetImporter {
 
     private static final Logger LOG = LoggerFactory.getLogger(DatasetImporter.class);
+
+    /** The number of files in the import: books, users, ratings. */
+    static final int FILE_COUNT = 3;
 
     private static final String BOOKS_FILE   = "books.csv";
     private static final String USERS_FILE   = "users.csv";

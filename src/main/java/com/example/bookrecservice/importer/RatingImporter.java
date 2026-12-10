@@ -1,5 +1,17 @@
 package com.example.bookrecservice.importer;
 
+import com.example.bookrecservice.importer.clean.IsbnNormalizer;
+import com.example.bookrecservice.importer.clean.RatingValues;
+import com.example.bookrecservice.importer.clean.ReaderValues;
+import com.example.bookrecservice.importer.csv.CsvFile;
+import com.example.bookrecservice.importer.csv.CsvRow;
+import com.example.bookrecservice.importer.csv.RatingColumn;
+import com.example.bookrecservice.importer.db.BatchInsert;
+import com.example.bookrecservice.importer.db.SqlStatements;
+import com.example.bookrecservice.importer.report.FileReport;
+import com.example.bookrecservice.importer.report.ProgressLog;
+import com.example.bookrecservice.importer.report.RejectReason;
+import com.example.bookrecservice.importer.report.RejectedRowWriter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -27,6 +39,8 @@ import java.util.Set;
 class RatingImporter {
 
     private static final Logger LOG = LoggerFactory.getLogger(RatingImporter.class);
+
+    private static final int FILE_NUMBER = 3;
 
     private static final String CREATE_STAGING_RATING = """
             CREATE TEMP TABLE IF NOT EXISTS staging_rating
@@ -67,7 +81,8 @@ class RatingImporter {
 
         SqlStatements.execute(connection, CREATE_STAGING_RATING, TRUNCATE_STAGING_RATING);
 
-        FileReport   report  = new FileReport(inputFile.getFileName().toString());
+        FileReport   report  = new FileReport(inputFile.getFileName().toString(), FILE_NUMBER,
+                                       DatasetImporter.FILE_COUNT);
         Set<Integer> userIds = loadUserIds(connection);
         Set<String>  isbns   = loadIsbns(connection);
 

@@ -1,6 +1,8 @@
 package com.example.bookrecservice.importer;
 
 import com.example.bookrecservice.PostgresDataJpaTest;
+import com.example.bookrecservice.importer.report.FileReport;
+import com.example.bookrecservice.importer.report.RejectReason;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

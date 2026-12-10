@@ -25,3 +25,8 @@ app:
   import:
     input-dir: ./data
     rejected-dir: ./rejected
+
+logging:
+  level:
+    # the messages about single rows (rejected, corrected), show them with --logging.level.import-rows=INFO
+    import-rows: "OFF"

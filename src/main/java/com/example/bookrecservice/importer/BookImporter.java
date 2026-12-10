@@ -1,5 +1,20 @@
 package com.example.bookrecservice.importer;
 
+import com.example.bookrecservice.importer.clean.BookValues;
+import com.example.bookrecservice.importer.clean.IsbnNormalizer;
+import com.example.bookrecservice.importer.clean.NameDirectory;
+import com.example.bookrecservice.importer.clean.NameValue;
+import com.example.bookrecservice.importer.clean.TextCleaner;
+import com.example.bookrecservice.importer.csv.BookColumn;
+import com.example.bookrecservice.importer.csv.CsvFile;
+import com.example.bookrecservice.importer.csv.CsvRow;
+import com.example.bookrecservice.importer.db.BatchInsert;
+import com.example.bookrecservice.importer.db.SqlStatements;
+import com.example.bookrecservice.importer.report.FileReport;
+import com.example.bookrecservice.importer.report.ProgressLog;
+import com.example.bookrecservice.importer.report.RejectReason;
+import com.example.bookrecservice.importer.report.RejectedRowWriter;
+import com.example.bookrecservice.importer.report.RowLog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -25,6 +40,8 @@ import java.util.Set;
 class BookImporter {
 
     private static final Logger LOG = LoggerFactory.getLogger(BookImporter.class);
+
+    private static final int FILE_NUMBER = 1;
 
     /** All columns except the year. */
     private static final Set<BookColumn> REQUIRED_COLUMNS = EnumSet.complementOf(EnumSet.of(BookColumn.YEAR));
@@ -124,7 +141,8 @@ class BookImporter {
         SqlStatements.execute(connection, CREATE_STAGING_AUTHOR, CREATE_STAGING_PUBLISHER, CREATE_STAGING_BOOK,
                 TRUNCATE_STAGING_TABLES);
 
-        FileReport    report     = new FileReport(inputFile.getFileName().toString());
+        FileReport    report     = new FileReport(inputFile.getFileName().toString(), FILE_NUMBER,
+                                           DatasetImporter.FILE_COUNT);
         NameDirectory authors    = NameDirectory.authors();
         NameDirectory publishers = NameDirectory.publishers();
 
@@ -257,8 +275,8 @@ class BookImporter {
 
             if (year == null) {
                 report.valueCorrected(BookColumn.YEAR.csvName() + " -> NULL");
-                if (LOG.isInfoEnabled()) {
-                    LOG.info("{} line {}: year {} -> NULL, isbn {}", report.fileName(), row.line(),
+                if (RowLog.LOG.isInfoEnabled()) {
+                    RowLog.LOG.info("{} line {}: year {} -> NULL, isbn {}", report.fileName(), row.line(),
                             row.get(BookColumn.YEAR), isbn.get());
                 }
             }

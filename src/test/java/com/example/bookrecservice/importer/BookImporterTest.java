@@ -1,6 +1,8 @@
 package com.example.bookrecservice.importer;
 
 import com.example.bookrecservice.PostgresDataJpaTest;
+import com.example.bookrecservice.importer.report.FileReport;
+import com.example.bookrecservice.importer.report.RejectReason;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -177,6 +179,8 @@ class BookImporterTest {
         assertEquals(7, lines.size());
         assertEquals(2, lines.stream().filter(line -> line.contains("\"duplicate isbn\"")).count());
         assertEquals(1, lines.stream().filter(line -> line.contains("\"malformed row\"")).count());
+        assertEquals(2, lines.stream()
+                .filter(line -> line.contains("\"the ISBN is already imported from an earlier row\"")).count());
 
     }
 
