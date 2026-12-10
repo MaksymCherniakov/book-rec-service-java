@@ -58,9 +58,9 @@ class BookImporterTest {
     }
 
     @Test
-    void importBooks_shouldCountRowsByReason_whenFileHasInvalidRows() throws Exception {
+    void importFile_shouldCountRowsByReason_whenFileHasInvalidRows() throws Exception {
 
-        FileReport report = importer.importBooks(connection, booksFile, rejectedFile);
+        FileReport report = importer.importFile(connection, booksFile, rejectedFile);
 
         assertEquals(12, report.rowsRead());
         assertEquals(6, report.rowsImported());
@@ -75,18 +75,18 @@ class BookImporterTest {
     }
 
     @Test
-    void importBooks_shouldSaveBooksThatPassTheRules_whenFileHasInvalidRows() throws Exception {
+    void importFile_shouldSaveBooksThatPassTheRules_whenFileHasInvalidRows() throws Exception {
 
-        importer.importBooks(connection, booksFile, rejectedFile);
+        importer.importFile(connection, booksFile, rejectedFile);
 
         assertEquals(6, countBooks());
 
     }
 
     @Test
-    void importBooks_shouldSaveCleanedTitle_whenTitleHasEntityAndEscapedQuotes() throws Exception {
+    void importFile_shouldSaveCleanedTitle_whenTitleHasEntityAndEscapedQuotes() throws Exception {
 
-        importer.importBooks(connection, booksFile, rejectedFile);
+        importer.importFile(connection, booksFile, rejectedFile);
 
         assertEquals("C is for Clown: A Circus of \"C\" Words, (Bright & early books for beginning beginners)",
                 titleOf("039482492X"));
@@ -94,9 +94,9 @@ class BookImporterTest {
     }
 
     @Test
-    void importBooks_shouldSaveNullYear_whenYearIsNotValid() throws Exception {
+    void importFile_shouldSaveNullYear_whenYearIsNotValid() throws Exception {
 
-        importer.importBooks(connection, booksFile, rejectedFile);
+        importer.importFile(connection, booksFile, rejectedFile);
 
         assertNull(yearOf("096788330X"));
         assertNull(yearOf("0451524934"));
@@ -104,27 +104,27 @@ class BookImporterTest {
     }
 
     @Test
-    void importBooks_shouldSaveYear_whenYearHasSpaces() throws Exception {
+    void importFile_shouldSaveYear_whenYearHasSpaces() throws Exception {
 
-        importer.importBooks(connection, booksFile, rejectedFile);
+        importer.importFile(connection, booksFile, rejectedFile);
 
         assertEquals(2001, yearOf("B00009ANY9"));
 
     }
 
     @Test
-    void importBooks_shouldKeepFirstRow_whenIsbnIsDuplicatedWithDifferentTitle() throws Exception {
+    void importFile_shouldKeepFirstRow_whenIsbnIsDuplicatedWithDifferentTitle() throws Exception {
 
-        importer.importBooks(connection, booksFile, rejectedFile);
+        importer.importFile(connection, booksFile, rejectedFile);
 
         assertEquals("The Hobbit", titleOf("0345339703"));
 
     }
 
     @Test
-    void importBooks_shouldCreateOneAuthor_whenNamesDifferOnlyInCase() throws Exception {
+    void importFile_shouldCreateOneAuthor_whenNamesDifferOnlyInCase() throws Exception {
 
-        importer.importBooks(connection, booksFile, rejectedFile);
+        importer.importFile(connection, booksFile, rejectedFile);
 
         List<String> names = jdbcTemplate.queryForList(
                 "SELECT name FROM author WHERE LOWER(name) = 'mike smith'", String.class);
@@ -134,9 +134,9 @@ class BookImporterTest {
     }
 
     @Test
-    void importBooks_shouldCreateOnePublisher_whenNamesDifferOnlyInCase() throws Exception {
+    void importFile_shouldCreateOnePublisher_whenNamesDifferOnlyInCase() throws Exception {
 
-        importer.importBooks(connection, booksFile, rejectedFile);
+        importer.importFile(connection, booksFile, rejectedFile);
 
         List<String> names = jdbcTemplate.queryForList(
                 "SELECT name FROM publisher WHERE LOWER(name) = 'scholastic'", String.class);
@@ -146,9 +146,9 @@ class BookImporterTest {
     }
 
     @Test
-    void importBooks_shouldFormatInitials_whenAuthorHasInitials() throws Exception {
+    void importFile_shouldFormatInitials_whenAuthorHasInitials() throws Exception {
 
-        importer.importBooks(connection, booksFile, rejectedFile);
+        importer.importFile(connection, booksFile, rejectedFile);
 
         List<String> names = jdbcTemplate.queryForList(
                 "SELECT name FROM author WHERE LOWER(name) = 'c. s. lewis'", String.class);
@@ -158,9 +158,9 @@ class BookImporterTest {
     }
 
     @Test
-    void importBooks_shouldNotCreateAuthorAndPublisher_whenOnlyRejectedRowHasThem() throws Exception {
+    void importFile_shouldNotCreateAuthorAndPublisher_whenOnlyRejectedRowHasThem() throws Exception {
 
-        importer.importBooks(connection, booksFile, rejectedFile);
+        importer.importFile(connection, booksFile, rejectedFile);
 
         assertEquals(0, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM author WHERE name = 'Rejected Author'", Integer.class));
@@ -170,27 +170,27 @@ class BookImporterTest {
     }
 
     @Test
-    void importBooks_shouldWriteRejectedRows_whenFileHasInvalidRows() throws Exception {
+    void importFile_shouldWriteRejectedRows_whenFileHasInvalidRows() throws Exception {
 
-        importer.importBooks(connection, booksFile, rejectedFile);
+        importer.importFile(connection, booksFile, rejectedFile);
 
         List<String> lines = Files.readAllLines(rejectedFile);
 
         assertEquals(7, lines.size());
-        assertEquals(2, lines.stream().filter(line -> line.contains("\"duplicate isbn\"")).count());
-        assertEquals(1, lines.stream().filter(line -> line.contains("\"malformed row\"")).count());
+        assertEquals(2, lines.stream().filter(line -> line.contains("duplicate isbn: ")).count());
+        assertEquals(1, lines.stream().filter(line -> line.contains("malformed row: ")).count());
         assertEquals(2, lines.stream()
-                .filter(line -> line.contains("\"the ISBN is already imported from an earlier row\"")).count());
+                .filter(line -> line.contains("the ISBN is already imported from an earlier row")).count());
 
     }
 
     @Test
-    void importBooks_shouldNotDuplicateData_whenImportRunsTwice() throws Exception {
+    void importFile_shouldNotDuplicateData_whenImportRunsTwice() throws Exception {
 
-        importer.importBooks(connection, booksFile, rejectedFile);
+        importer.importFile(connection, booksFile, rejectedFile);
         int authorsAfterFirstRun = countAuthors();
 
-        FileReport secondReport = importer.importBooks(connection, booksFile, rejectedFile);
+        FileReport secondReport = importer.importFile(connection, booksFile, rejectedFile);
 
         assertEquals(6, countBooks());
         assertEquals(authorsAfterFirstRun, countAuthors());

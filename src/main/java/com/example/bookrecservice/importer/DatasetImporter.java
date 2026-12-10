@@ -4,6 +4,7 @@ import com.example.bookrecservice.config.ImportProperties;
 import com.example.bookrecservice.importer.csv.CsvFile;
 import com.example.bookrecservice.importer.db.StaleRows;
 import com.example.bookrecservice.importer.report.FileReport;
+import com.example.bookrecservice.importer.report.Json;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -19,7 +20,9 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Imports the three files in one transaction: books, then readers, then ratings, then deletes the rows that are not in
@@ -39,19 +42,19 @@ class DatasetImporter {
 
     private final ImportProperties properties;
     private final DataSource       dataSource;
-    private final BookImporter     bookImporter;
-    private final ReaderImporter   readerImporter;
-    private final RatingImporter   ratingImporter;
+    private final Map<String, FileImporter> importers = new LinkedHashMap<>();
     private final StaleRows        staleRows;
 
     DatasetImporter(ImportProperties properties, DataSource dataSource, BookImporter bookImporter,
                     ReaderImporter readerImporter, RatingImporter ratingImporter, StaleRows staleRows) {
-        this.properties     = properties;
-        this.dataSource     = dataSource;
-        this.bookImporter   = bookImporter;
-        this.readerImporter = readerImporter;
-        this.ratingImporter = ratingImporter;
-        this.staleRows      = staleRows;
+        this.properties = properties;
+        this.dataSource = dataSource;
+        this.staleRows  = staleRows;
+
+        // the order of the files is the order of the import
+        importers.put(BOOKS_FILE, bookImporter);
+        importers.put(USERS_FILE, readerImporter);
+        importers.put(RATINGS_FILE, ratingImporter);
     }
 
     /**
@@ -62,12 +65,8 @@ class DatasetImporter {
 
         Instant start = Instant.now();
 
-        Path booksFile   = properties.inputDir().resolve(BOOKS_FILE);
-        Path usersFile   = properties.inputDir().resolve(USERS_FILE);
-        Path ratingsFile = properties.inputDir().resolve(RATINGS_FILE);
-
-        checkFilesExist(booksFile, usersFile, ratingsFile);
-        checkHeaders(booksFile, usersFile, ratingsFile);
+        checkFilesExist();
+        checkHeaders();
 
         Connection connection = DataSourceUtils.getConnection(dataSource);
 
@@ -75,29 +74,21 @@ class DatasetImporter {
 
             List<FileReport> reports = new ArrayList<>();
 
-            Instant phaseStart = Instant.now();
-            reports.add(
-                bookImporter.importBooks(connection, booksFile, rejectedFile(BOOKS_FILE))
-            );
-            logTime(BOOKS_FILE, phaseStart);
+            for (Map.Entry<String, FileImporter> entry : importers.entrySet()) {
 
-            phaseStart = Instant.now();
-            reports.add(
-                readerImporter.importReaders(connection, usersFile, rejectedFile(USERS_FILE))
-            );
-            logTime(USERS_FILE, phaseStart);
+                String file = entry.getKey();
 
-            phaseStart = Instant.now();
-            reports.add(
-                ratingImporter.importRatings(connection, ratingsFile, rejectedFile(RATINGS_FILE))
-            );
-            logTime(RATINGS_FILE, phaseStart);
+                logStart(file);
+                reports.add(entry.getValue().importFile(connection, inputFile(file), rejectedFile(file)));
+                logFinish(file, reports.getLast());
 
-            phaseStart = Instant.now();
+            }
+
+            Instant staleStart = Instant.now();
             staleRows.delete(connection);
-            logTime("rows that are not in the files, deleted", phaseStart);
+            logTime("rows that are not in the files, deleted", staleStart);
 
-            logTime("import", start);
+            logResult(reports, start);
 
             return reports;
 
@@ -107,26 +98,74 @@ class DatasetImporter {
 
     }
 
+    private Path inputFile(String fileName) {
+        return properties.inputDir().resolve(fileName);
+    }
+
     private Path rejectedFile(String inputFileName) {
         return properties.rejectedDir().resolve("rejected-" + inputFileName);
     }
 
-    private static void checkFilesExist(Path... files) {
+    private void checkFilesExist() {
 
-        for (Path file : files) {
-            if (!Files.isRegularFile(file)) {
-                throw new IllegalStateException("Import not started, file not found: " + file);
+        for (String fileName : importers.keySet()) {
+            if (!Files.isRegularFile(inputFile(fileName))) {
+                throw new IllegalStateException("Import not started, file not found: " + inputFile(fileName));
             }
         }
 
     }
 
     /** The headers are checked before the first write, so a wrong file does not start the import. */
-    private static void checkHeaders(Path booksFile, Path usersFile, Path ratingsFile) throws IOException {
+    private void checkHeaders() throws IOException {
 
-        CsvFile.openBooks(booksFile).close();
-        CsvFile.openReaders(usersFile).close();
-        CsvFile.openRatings(ratingsFile).close();
+        CsvFile.openBooks(inputFile(BOOKS_FILE)).close();
+        CsvFile.openReaders(inputFile(USERS_FILE)).close();
+        CsvFile.openRatings(inputFile(RATINGS_FILE)).close();
+
+    }
+
+    private static void logStart(String file) {
+        LOG.info("========== start import {} ==========", file);
+    }
+
+    /** Writes the end of the file, then the report of the file. */
+    private static void logFinish(String file, FileReport report) {
+
+        LOG.info("========== finish import {} ==========", file);
+
+        if (LOG.isInfoEnabled()) {
+            LOG.info(report.summary());
+        }
+
+    }
+
+    /** Writes the files that were loaded, the time of each file and the total time as JSON. */
+    private static void logResult(List<FileReport> reports, Instant start) {
+
+        Instant end = Instant.now();
+
+        List<Map<String, String>> files = new ArrayList<>();
+
+        for (FileReport report : reports) {
+
+            Map<String, String> file = new LinkedHashMap<>();
+            file.put("file", report.fileName());
+            file.put("duration", Json.duration(report.duration()));
+
+            files.add(file);
+
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("loadedFiles", files);
+        result.put("started", start.toString());
+        result.put("finished", end.toString());
+        result.put("totalDuration", Json.duration(Duration.between(start, end)));
+
+        if (LOG.isInfoEnabled()) {
+            LOG.info(Json.pretty(result));
+        }
 
     }
 

@@ -58,9 +58,9 @@ class ReaderImporterTest {
     }
 
     @Test
-    void importReaders_shouldCountRowsByReason_whenFileHasInvalidRows() throws Exception {
+    void importFile_shouldCountRowsByReason_whenFileHasInvalidRows() throws Exception {
 
-        FileReport report = importer.importReaders(connection, usersFile, rejectedFile);
+        FileReport report = importer.importFile(connection, usersFile, rejectedFile);
 
         assertEquals(10, report.rowsRead());
         assertEquals(6, report.rowsImported());
@@ -75,9 +75,9 @@ class ReaderImporterTest {
     }
 
     @Test
-    void importReaders_shouldSaveReadersThatPassTheRules_whenFileHasInvalidRows() throws Exception {
+    void importFile_shouldSaveReadersThatPassTheRules_whenFileHasInvalidRows() throws Exception {
 
-        importer.importReaders(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile);
 
         assertEquals(6, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM reader WHERE user_id = ANY (?)",
                 Integer.class, (Object) importedUserIds));
@@ -85,18 +85,18 @@ class ReaderImporterTest {
     }
 
     @Test
-    void importReaders_shouldSaveAge_whenAgeIsValid() throws Exception {
+    void importFile_shouldSaveAge_whenAgeIsValid() throws Exception {
 
-        importer.importReaders(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile);
 
         assertEquals(18, ageOf(900002));
 
     }
 
     @Test
-    void importReaders_shouldSaveNullAge_whenAgeIsNullOrNotValid() throws Exception {
+    void importFile_shouldSaveNullAge_whenAgeIsNullOrNotValid() throws Exception {
 
-        importer.importReaders(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile);
 
         assertNull(ageOf(900001));
         assertNull(ageOf(900003));
@@ -104,54 +104,54 @@ class ReaderImporterTest {
     }
 
     @Test
-    void importReaders_shouldLinkReaderToTags_whenLocationHasSeveralParts() throws Exception {
+    void importFile_shouldLinkReaderToTags_whenLocationHasSeveralParts() throws Exception {
 
-        importer.importReaders(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile);
 
         assertEquals(Set.of("austintest", "texastest", "usatest"), tagsOf(900004));
 
     }
 
     @Test
-    void importReaders_shouldLinkTagOnce_whenTagRepeatsInLocation() throws Exception {
+    void importFile_shouldLinkTagOnce_whenTagRepeatsInLocation() throws Exception {
 
-        importer.importReaders(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile);
 
         assertEquals(Set.of("barcelonatest", "spaintest"), tagsOf(900006));
 
     }
 
     @Test
-    void importReaders_shouldSplitPartBySlash_whenPartHasSlash() throws Exception {
+    void importFile_shouldSplitPartBySlash_whenPartHasSlash() throws Exception {
 
-        importer.importReaders(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile);
 
         assertEquals(Set.of("ferrolt", "spaint", "alabamat"), tagsOf(900007));
 
     }
 
     @Test
-    void importReaders_shouldKeepValidParts_whenLocationHasEmptyPart() throws Exception {
+    void importFile_shouldKeepValidParts_whenLocationHasEmptyPart() throws Exception {
 
-        importer.importReaders(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile);
 
         assertEquals(Set.of("westontest"), tagsOf(900003));
 
     }
 
     @Test
-    void importReaders_shouldKeepFirstRow_whenUserIdIsDuplicated() throws Exception {
+    void importFile_shouldKeepFirstRow_whenUserIdIsDuplicated() throws Exception {
 
-        importer.importReaders(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile);
 
         assertEquals(Set.of("teststadt", "testland"), tagsOf(900002));
 
     }
 
     @Test
-    void importReaders_shouldNotCreateTag_whenOnlyRejectedRowHasIt() throws Exception {
+    void importFile_shouldNotCreateTag_whenOnlyRejectedRowHasIt() throws Exception {
 
-        importer.importReaders(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile);
 
         assertEquals(0, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM tag WHERE name IN ('parisx', 'francex', 'otherx', 'placex', 'shortx')",
@@ -160,25 +160,26 @@ class ReaderImporterTest {
     }
 
     @Test
-    void importReaders_shouldWriteRejectedRows_whenFileHasInvalidRows() throws Exception {
+    void importFile_shouldWriteRejectedRows_whenFileHasInvalidRows() throws Exception {
 
-        importer.importReaders(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile);
 
         List<String> lines = Files.readAllLines(rejectedFile);
 
         assertEquals(5, lines.size());
-        assertEquals(1, lines.stream().filter(line -> line.contains("\"no tags\"")).count());
-        assertEquals(1, lines.stream().filter(line -> line.contains("\"duplicate user id\"")).count());
+        assertEquals("\"User-ID\";\"Location\";\"Age\";\"Error\"", lines.getFirst());
+        assertEquals(1, lines.stream().filter(line -> line.contains("no tags: ")).count());
+        assertEquals(1, lines.stream().filter(line -> line.contains("duplicate user id: ")).count());
 
     }
 
     @Test
-    void importReaders_shouldNotDuplicateData_whenImportRunsTwice() throws Exception {
+    void importFile_shouldNotDuplicateData_whenImportRunsTwice() throws Exception {
 
-        importer.importReaders(connection, usersFile, rejectedFile);
+        importer.importFile(connection, usersFile, rejectedFile);
         int linksAfterFirstRun = countLinks();
 
-        FileReport secondReport = importer.importReaders(connection, usersFile, rejectedFile);
+        FileReport secondReport = importer.importFile(connection, usersFile, rejectedFile);
 
         assertEquals(6, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM reader WHERE user_id = ANY (?)",
                 Integer.class, (Object) importedUserIds));

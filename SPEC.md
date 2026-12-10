@@ -257,16 +257,17 @@ column — `empty column`.
 - **IMPORT-008a** The `INFO` and `ERROR` messages about single rows are not shown by default (there can be hundreds of
   thousands of them; every rejected row is in `rejected-*.csv` with its description). They are shown in the console with
   the argument `--logging.level.import-rows=INFO`. The progress and the report of each file are always shown.
-- **IMPORT-009** At the end, a report for each file is written to the log: rows read, imported, rejected by reason, and the
-  number of corrected values by column (`Age -> NULL: 1249`, `Year-Of-Publication -> NULL: 4619`).
+- **IMPORT-009** At the end of each file, after the line `finish import <file>`, a report is written to the log as JSON, every item on its own line: the file name, the time
+  of the file, rows read, imported, `errors` (the number of rejected rows and the number for each reason) and `infos`
+  (the number of corrected values and the number for each column, for example `"Age -> NULL": 1249`). After the last file, the
+  import writes one more JSON: the files that were loaded, the time of each file, the start and end of the import and the
+  total time.
 - **IMPORT-010** Rejected rows are written to `rejected-books.csv`, `rejected-users.csv`, `rejected-ratings.csv` (UTF-8, `;`,
-  values in quotes) with these columns:
-    - `line` — line number in the input file where the record starts;
-    - `reason` — the reason, one value from the table below;
-    - `description` — the text of the "When" column of that table, so the file explains the error without this document;
-    - `column` — the column that caused the rejection (the first invalid one);
-    - `value` — its value;
-    - `raw` — the whole input row.
+  values in quotes): the columns of the input file with the values of the row as they are in the input file, and one more column `Error` at
+  the end with the description of the error: the reason (one value from the table below), the text of the "When" column of
+  that table, and in brackets the line number in the input file where the record starts and, if one column caused the
+  rejection (the first invalid one), its name and value. A row with a wrong number of columns is written as it is, with
+  `Error` after its last value.
 - **IMPORT-011** The files are overwritten on each run, the folder is `app.import.rejected-dir`.
 
 **IMPORT-012** `reason` values (there are no others; the report groups rejected rows by them):
@@ -287,10 +288,14 @@ column — `empty column`.
 | `duplicate rating` | `ratings.csv` | this reader's rating for this book is already taken from another row |
 
 **IMPORT-013** Progress: while a file is being read, the import writes an `INFO` line to the log each time another 5% of the
-file is read (file name and its number of the total, percent of the file read, rows read, imported, rejected
-(the number of `ERROR`), corrected values (the number of `INFO`), time since the start of the file as `m:ss`).
-The percent is the share of the file bytes already read: the number of rows is not known before the file is read.
+file is read (file name, its number and the number of files, percent of the file read, rows processed of the rows in the file):
+`users.csv (file 2 of 3): 45% read, rows processed 125486 of 278858`. The rows in the file are counted before the file is
+imported.
+The percent is the share of the file bytes already read.
 Without the progress, a long import looks like a frozen application.
+Before each file the import writes `start import <file>`, after it `finish import <file>`; the duration of the file is
+the difference of the times of these two log lines. At the end the import writes the start time, the end time and the
+duration of the whole import.
 
 ## 3. Domain model
 
@@ -595,8 +600,8 @@ only `0-9` and `A-Z`.
 ### 5.1. Import speed
 
 - A full import of the three files, including writing `rejected-*.csv`, — **no longer than 10 minutes**.
-- How we measure: the import writes to the log the start time, the end time and the duration of each file and the
-  total. We take the total duration.
+- How we measure: the import writes to the log the start time, the end time and the duration of the whole import.
+  We take this duration.
 - The limit is for both cases: import into an empty database and a repeated import into a full one.
 - Measurement conditions: PostgreSQL in Docker Compose, the developer's machine.
 

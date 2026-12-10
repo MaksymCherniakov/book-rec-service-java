@@ -15,8 +15,6 @@ import com.example.bookrecservice.importer.report.ProgressLog;
 import com.example.bookrecservice.importer.report.RejectReason;
 import com.example.bookrecservice.importer.report.RejectedRowWriter;
 import com.example.bookrecservice.importer.report.RowLog;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -37,9 +35,7 @@ import java.util.Set;
  */
 @Component
 @SuppressWarnings("SqlResolve")
-class BookImporter {
-
-    private static final Logger LOG = LoggerFactory.getLogger(BookImporter.class);
+class BookImporter implements FileImporter {
 
     private static final int FILE_NUMBER = 1;
 
@@ -136,13 +132,21 @@ class BookImporter {
                 EXCLUDED.image_url_large)
             """;
 
-    FileReport importBooks(Connection connection, Path inputFile, Path rejectedFile) throws IOException, SQLException {
+    @Override
+    public FileReport importFile(Connection connection, Path inputFile, Path rejectedFile)
+            throws IOException, SQLException {
 
         SqlStatements.execute(connection, CREATE_STAGING_AUTHOR, CREATE_STAGING_PUBLISHER, CREATE_STAGING_BOOK,
                 TRUNCATE_STAGING_TABLES);
 
+        long totalRows;
+
+        try (CsvFile counted = CsvFile.openBooks(inputFile)) {
+            totalRows = counted.countRows();
+        }
+
         FileReport    report     = new FileReport(inputFile.getFileName().toString(), FILE_NUMBER,
-                                           DatasetImporter.FILE_COUNT);
+                                           DatasetImporter.FILE_COUNT, totalRows);
         NameDirectory authors    = NameDirectory.authors();
         NameDirectory publishers = NameDirectory.publishers();
 
@@ -166,9 +170,7 @@ class BookImporter {
         SqlStatements.execute(connection, ANALYZE_STAGING_AUTHOR, ANALYZE_STAGING_PUBLISHER, ANALYZE_STAGING_BOOK,
                 UPSERT_AUTHORS, UPSERT_PUBLISHERS, UPSERT_BOOKS);
 
-        if (LOG.isInfoEnabled()) {
-            LOG.info(report.summary());
-        }
+        report.finish();
 
         return report;
 
@@ -190,7 +192,7 @@ class BookImporter {
             this.report     = report;
             this.authors    = authors;
             this.publishers = publishers;
-            this.rejected   = new RejectedRowWriter(rejectedFile, report);
+            this.rejected   = new RejectedRowWriter(rejectedFile, report, BookColumn.values());
             this.bookInsert = BatchInsert.open(connection, INSERT_BOOK);
 
         }

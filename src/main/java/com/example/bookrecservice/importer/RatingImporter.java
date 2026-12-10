@@ -12,8 +12,6 @@ import com.example.bookrecservice.importer.report.FileReport;
 import com.example.bookrecservice.importer.report.ProgressLog;
 import com.example.bookrecservice.importer.report.RejectReason;
 import com.example.bookrecservice.importer.report.RejectedRowWriter;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -36,9 +34,7 @@ import java.util.Set;
  */
 @Component
 @SuppressWarnings("SqlResolve")
-class RatingImporter {
-
-    private static final Logger LOG = LoggerFactory.getLogger(RatingImporter.class);
+class RatingImporter implements FileImporter {
 
     private static final int FILE_NUMBER = 3;
 
@@ -76,13 +72,20 @@ class RatingImporter {
             WHERE rating.score IS DISTINCT FROM EXCLUDED.score
             """;
 
-    FileReport importRatings(Connection connection, Path inputFile, Path rejectedFile)
+    @Override
+    public FileReport importFile(Connection connection, Path inputFile, Path rejectedFile)
             throws IOException, SQLException {
 
         SqlStatements.execute(connection, CREATE_STAGING_RATING, TRUNCATE_STAGING_RATING);
 
+        long totalRows;
+
+        try (CsvFile counted = CsvFile.openRatings(inputFile)) {
+            totalRows = counted.countRows();
+        }
+
         FileReport   report  = new FileReport(inputFile.getFileName().toString(), FILE_NUMBER,
-                                       DatasetImporter.FILE_COUNT);
+                                       DatasetImporter.FILE_COUNT, totalRows);
         Set<Integer> userIds = loadUserIds(connection);
         Set<String>  isbns   = loadIsbns(connection);
 
@@ -102,9 +105,7 @@ class RatingImporter {
 
         SqlStatements.execute(connection, ANALYZE_STAGING_RATING, UPSERT_RATINGS);
 
-        if (LOG.isInfoEnabled()) {
-            LOG.info(report.summary());
-        }
+        report.finish();
 
         return report;
 
@@ -162,7 +163,7 @@ class RatingImporter {
             this.report       = report;
             this.userIds      = userIds;
             this.isbns        = isbns;
-            this.rejected     = new RejectedRowWriter(rejectedFile, report);
+            this.rejected     = new RejectedRowWriter(rejectedFile, report, RatingColumn.values());
             this.ratingInsert = BatchInsert.open(connection, INSERT_RATING);
 
         }

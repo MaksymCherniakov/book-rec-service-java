@@ -13,8 +13,6 @@ import com.example.bookrecservice.importer.report.ProgressLog;
 import com.example.bookrecservice.importer.report.RejectReason;
 import com.example.bookrecservice.importer.report.RejectedRowWriter;
 import com.example.bookrecservice.importer.report.RowLog;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -31,9 +29,7 @@ import java.util.Set;
  */
 @Component
 @SuppressWarnings("SqlResolve")
-class ReaderImporter {
-
-    private static final Logger LOG = LoggerFactory.getLogger(ReaderImporter.class);
+class ReaderImporter implements FileImporter {
 
     private static final int FILE_NUMBER = 2;
 
@@ -109,13 +105,21 @@ class ReaderImporter {
             ON CONFLICT DO NOTHING
             """;
 
-    FileReport importReaders(Connection connection, Path inputFile, Path rejectedFile) throws IOException, SQLException {
+    @Override
+    public FileReport importFile(Connection connection, Path inputFile, Path rejectedFile)
+            throws IOException, SQLException {
 
         SqlStatements.execute(connection, CREATE_STAGING_TAG, CREATE_STAGING_READER, CREATE_STAGING_READER_TAG,
                 TRUNCATE_STAGING_TABLES);
 
+        long totalRows;
+
+        try (CsvFile counted = CsvFile.openReaders(inputFile)) {
+            totalRows = counted.countRows();
+        }
+
         FileReport  report   = new FileReport(inputFile.getFileName().toString(), FILE_NUMBER,
-                                       DatasetImporter.FILE_COUNT);
+                                       DatasetImporter.FILE_COUNT, totalRows);
         Set<String> tagNames = new HashSet<>();
 
         try (CsvFile file = CsvFile.openReaders(inputFile);
@@ -137,9 +141,7 @@ class ReaderImporter {
         SqlStatements.execute(connection, ANALYZE_STAGING_TAG, ANALYZE_STAGING_READER, ANALYZE_STAGING_READER_TAG,
                 UPSERT_TAGS, UPSERT_READERS, UPSERT_READER_TAGS);
 
-        if (LOG.isInfoEnabled()) {
-            LOG.info(report.summary());
-        }
+        report.finish();
 
         return report;
 
@@ -160,7 +162,7 @@ class ReaderImporter {
 
             this.report          = report;
             this.tagNames        = tagNames;
-            this.rejected        = new RejectedRowWriter(rejectedFile, report);
+            this.rejected        = new RejectedRowWriter(rejectedFile, report, ReaderColumn.values());
             this.readerInsert    = BatchInsert.open(connection, INSERT_READER);
             this.readerTagInsert = BatchInsert.open(connection, INSERT_READER_TAG);
 

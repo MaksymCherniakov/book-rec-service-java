@@ -14,8 +14,6 @@ public final class ProgressLog {
 
     private final FileReport report;
 
-    private final long startNanos = System.nanoTime();
-
     private int nextPercent = STEP_PERCENT;
 
     public ProgressLog(FileReport report) {
@@ -29,22 +27,11 @@ public final class ProgressLog {
         }
 
         if (LOG.isInfoEnabled()) {
-            LOG.info("{} (file {} of {}): {}% read, rows read {}, imported {}, rejected (ERROR) {}, corrected (INFO) {}, "
-                    + "elapsed {}", report.fileName(), report.fileNumber(), report.fileCount(), percentRead,
-                    report.rowsRead(), report.rowsImported(), report.rowsRejected(), report.correctedValues(),
-                    elapsed());
+            LOG.info("{} (file {} of {}): {}% read, rows processed {} of {}", report.fileName(), report.fileNumber(),
+                    report.fileCount(), percentRead, report.rowsRead(), report.rowsTotal());
         }
 
         nextPercent = percentRead / STEP_PERCENT * STEP_PERCENT + STEP_PERCENT;
-
-    }
-
-    /** Time since the start of the file as minutes:seconds. */
-    private String elapsed() {
-
-        long seconds = (System.nanoTime() - startNanos) / 1_000_000_000;
-
-        return "%d:%02d".formatted(seconds / 60, seconds % 60);
 
     }
 
