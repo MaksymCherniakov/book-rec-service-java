@@ -3,8 +3,8 @@
 A REST API that recommends books by the ratings of a group of readers (age and location), based on the Books dataset
 (Kaggle, Amazon). The product spec — domain model, data cleaning rules, API — is in [SPEC.md](SPEC.md).
 
-**Status (task 5.2):** the persistence layer — Flyway schema, JPA entities, repositories, services with CRUD. The CSV
-import (5.3) and the search API (5.4) are not implemented yet.
+**Status (task 5.3):** the persistence layer (Flyway schema, JPA entities, repositories, services with CRUD) and the CSV
+import of the dataset. The search API (5.4) is not implemented yet.
 
 ## Requirements
 
@@ -43,6 +43,114 @@ entities match the schema (`spring.jpa.hibernate.ddl-auto: validate`) and never 
 The application also starts `docker compose up` by itself (`spring-boot-docker-compose`) and leaves PostgreSQL running
 when it stops.
 
+## Importing the dataset
+
+The data gets into the database only through the CSV import. The cleaning rules for every column are in
+[SPEC.md](SPEC.md), section 2.
+
+### 1. Get the files
+
+The import reads three files of the Books dataset from Kaggle (Amazon books): `books.csv`, `users.csv` and
+`ratings.csv` (separator `;`, values in quotes). They are not stored in the repository (`data/` is in `.gitignore`).
+Download them and put them into the `data` folder in the project root, or into another folder and set it in
+`app.import.input-dir`.
+
+| File | Rows | Encoding |
+|---|---|---|
+| `books.csv` | 271,379 | UTF-8 |
+| `users.csv` | 278,858 | ISO-8859-1 |
+| `ratings.csv` | 1,149,780 | ISO-8859-1 |
+
+### 2. Run the import
+
+PostgreSQL must be running (`docker compose up -d`, the `.env` file as in [Running](#running)). Build the jar and start
+it with the `--import` argument:
+
+```shell
+mvn -DskipTests package
+java -jar target/book-rec-service-0.0.1-SNAPSHOT.jar --import
+```
+
+Start the jar, not `mvn spring-boot:run`: on the same data the import ran about 4 times slower with Maven. In IntelliJ
+IDEA add `--import` to `Program arguments` of the run configuration.
+
+- Without `--import` there is no import.
+- The import starts after the web server has started, and the application keeps working after it. Press `Ctrl+C` to
+  stop it.
+- Settings (`application.yaml`): `app.import.input-dir` (default `./data`), `app.import.rejected-dir` (default
+  `./rejected`) and `app.import.show-log-info` (default `false`, see [Report](#3-report)). Any of them can be set with an
+  argument, for example `--app.import.input-dir=./other-data`.
+- If one of the three files is missing or has a wrong header, the import does not start and the log has an `ERROR` with the
+  file name.
+- The import runs in one transaction. If it fails, the log has an `ERROR` and the database stays as it was.
+- The import is idempotent: a second run on the same files gives the same data, with no duplicates, and the `id`s do
+  not change. Rows that are in the database but not in the files are deleted.
+
+The order is books (authors, publishers, books), then users (tags, readers, links between readers and tags), then
+ratings. Every file is read row by row, the valid rows go in batches (5,000 rows) into temporary tables, and then one
+`INSERT ... ON CONFLICT` statement per table moves them to the real tables. The reasons for this are in SPEC.md,
+section 5.1.
+
+### 3. Report
+
+Rows that do not pass the rules are not imported. They are written to `rejected/rejected-books.csv`,
+`rejected-users.csv` and `rejected-ratings.csv` (UTF-8, separator `;`, overwritten on every run). Every file has the
+columns of the input file and one more column `Error` with the reason, its description, the line number and the column
+and value that caused it.
+
+While a file is read, the log has a line every 5% of the file:
+
+```
+books.csv (file 1 of 3): 5% read, rows processed 13765 of 271379
+```
+
+When a file is finished, the log has the line `========== finish import books.csv ==========` and the report of the
+file as JSON. After the last file the log has one more JSON with the time of every file and the total time. The
+messages about single rows (`ERROR` for a rejected row, `INFO` for a corrected value) are off by default. Add
+`--app.import.show-log-info=true` (or `app.import.show-log-info: true` in `application.yaml`) to show them.
+
+The result of the run on the full files (PostgreSQL 17 in Docker Compose, the developer's machine):
+
+| File | Read | Imported | Rejected (`ERROR`) | Corrected values (`INFO`) |
+|---|---|---|---|---|
+| `books.csv` | 271,379 | 271,061 | 318: duplicate isbn 315, invalid isbn 3 | `Year-Of-Publication -> NULL` 4,640 |
+| `users.csv` | 278,858 | 278,763 | 95: no tags 95 | `Age -> NULL` 1,247, `Location -> part dropped` 19,666 |
+| `ratings.csv` | 1,149,780 | 1,020,303 | 129,477: unknown isbn 105,809, unknown user 13,667, invalid isbn 9,993, duplicate rating 8 | — |
+
+In the database after the import: 271,061 books, 97,681 authors, 16,557 publishers, 278,763 readers, 36,521 tags,
+796,580 links between readers and tags, 1,020,303 ratings.
+
+| File | Import into an empty database | Repeated import |
+|---|---|---|
+| `books.csv` | 0:00:17 | 0:00:12 |
+| `users.csv` | 0:00:28 | 0:00:14 |
+| `ratings.csv` | 0:00:31 | 0:00:15 |
+| Total (with deleting the rows that are not in the files) | **0:01:21** | **0:00:48** |
+
+The limit is 10 minutes (SPEC.md, section 5.1). The report of one file in the log looks like this:
+
+```json
+{
+  "file" : "users.csv",
+  "duration" : "0:00:28",
+  "read" : 278858,
+  "imported" : 278763,
+  "errors" : {
+    "total" : 95,
+    "byReason" : {
+      "no tags" : 95
+    }
+  },
+  "infos" : {
+    "total" : 20913,
+    "byColumn" : {
+      "Age -> NULL" : 1247,
+      "Location -> part dropped" : 19666
+    }
+  }
+}
+```
+
 ## Tests
 
 ```shell
@@ -52,6 +160,16 @@ mvn clean package
 
 The build runs all tests. The database tests use the database from `application.yaml` (the Docker Compose one), so
 PostgreSQL must be running. Every test runs in a transaction that is rolled back, so the tests leave no data.
+
+The tests expect that the tables are empty of the dataset. If the dataset is already imported, the database tests of the
+services and repositories fail on unique keys (for example the author `John Grisham`). Empty the tables before the build:
+
+```shell
+docker compose exec postgres psql -U bookrec -d bookrec -c "TRUNCATE rating, reader_tag, book, reader, tag, author, publisher"
+```
+
+The import tests (`importer` package) use small files from `src/test/resources/fixtures/import` and work on both an
+empty and a full database.
 
 In GitLab CI (`.gitlab-ci.yml`) the `SPRING_DATASOURCE_*` variables point the tests to the `postgres` service of the
 pipeline.
@@ -85,6 +203,11 @@ src/main/java/com/example/bookrecservice
 ├── model        JPA entities
 ├── repository   Spring Data repositories
 ├── service      business logic and transactions, returns DTOs
-└── dto          records that services accept and return
+├── dto          records that services accept and return
+└── importer     CSV import of the dataset
+    ├── csv      streaming CSV reader, the columns of the three files
+    ├── clean    cleaning rules for the values (SPEC.md, section 2)
+    ├── report   progress, report of a file, rejected rows
+    └── db       batched inserts and SQL statements
 src/main/resources/db/migration   Flyway migrations
 ```

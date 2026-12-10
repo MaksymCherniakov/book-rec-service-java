@@ -173,8 +173,12 @@ class DatasetImporterTest {
     }
 
     private DatasetImporter importerFor(Path inputDirectory) throws SQLException {
-        return new DatasetImporter(new ImportProperties(inputDirectory, directory.resolve("rejected")), dataSource,
+
+        ImportProperties properties = new ImportProperties(inputDirectory, directory.resolve("rejected"), false);
+
+        return new DatasetImporter(properties, dataSource,
                 bookImporter, readerImporter, ratingImporter, staleRows);
+
     }
 
     private long count(String sql, Object... arguments) {

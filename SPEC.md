@@ -245,7 +245,8 @@ column — `empty column`.
   the log, and the application keeps working with the old data.
 - **IMPORT-004** Settings:
     - `app.import.input-dir` — folder with `books.csv`, `users.csv`, `ratings.csv`, default `./data`;
-    - `app.import.rejected-dir` — folder for `rejected-*.csv`, default `./rejected`.
+    - `app.import.rejected-dir` — folder for `rejected-*.csv`, default `./rejected`;
+    - `app.import.show-log-info` — `true` to write the messages about single rows to the log, default `false`.
 - **IMPORT-005** At least one of the three files is missing — the import does not start, `ERROR` with the file name.
 
 **Report**
@@ -255,11 +256,11 @@ column — `empty column`.
   location).
 - **IMPORT-008** `ERROR` — the row is rejected and its data did not get into the database.
 - **IMPORT-008a** The `INFO` and `ERROR` messages about single rows are not shown by default (there can be hundreds of
-  thousands of them; every rejected row is in `rejected-*.csv` with its description). They are shown in the console with
-  the argument `--logging.level.import-rows=INFO`. The progress and the report of each file are always shown.
+  thousands of them; every rejected row is in `rejected-*.csv` with its description). They are shown when the setting
+  `app.import.show-log-info` is `true` (the default is `false`), for example with the argument `--app.import.show-log-info=true`. The progress and the report of each file are always shown.
 - **IMPORT-009** At the end of each file, after the line `finish import <file>`, a report is written to the log as JSON, every item on its own line: the file name, the time
   of the file, rows read, imported, `errors` (the number of rejected rows and the number for each reason) and `infos`
-  (the number of corrected values and the number for each column, for example `"Age -> NULL": 1249`). After the last file, the
+  (the number of corrected values and the number for each column, for example `"Age -> NULL": 1247`). After the last file, the
   import writes one more JSON: the files that were loaded, the time of each file, the start and end of the import and the
   total time.
 - **IMPORT-010** Rejected rows are written to `rejected-books.csv`, `rejected-users.csv`, `rejected-ratings.csv` (UTF-8, `;`,
