@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -22,6 +21,7 @@ import java.util.Set;
  * transaction, so the import must run in a transaction.
  */
 @Component
+@SuppressWarnings("SqlResolve")
 class BookImporter {
 
     private static final Logger LOG = LoggerFactory.getLogger(BookImporter.class);
@@ -121,99 +121,71 @@ class BookImporter {
 
     FileReport importBooks(Connection connection, Path inputFile, Path rejectedFile) throws IOException, SQLException {
 
-        prepareStagingTables(connection);
+        SqlStatements.execute(connection, CREATE_STAGING_AUTHOR, CREATE_STAGING_PUBLISHER, CREATE_STAGING_BOOK,
+                TRUNCATE_STAGING_TABLES);
 
         FileReport    report     = new FileReport(inputFile.getFileName().toString());
         NameDirectory authors    = NameDirectory.authors();
         NameDirectory publishers = NameDirectory.publishers();
 
         try (CsvFile file = CsvFile.openBooks(inputFile);
-             RejectedRowWriter rejected = new RejectedRowWriter(rejectedFile);
-             BatchInsert bookInsert = BatchInsert.open(connection, INSERT_BOOK)) {
+             RowImporter rowImporter = new RowImporter(connection, rejectedFile, report, authors, publishers)) {
 
-            RowImporter rowImporter = new RowImporter(report, rejected, bookInsert, authors, publishers);
-            ProgressLog progress    = new ProgressLog(report);
+            ProgressLog progress = new ProgressLog(report);
 
             while (file.hasNext()) {
                 rowImporter.importRow(file.next());
                 progress.update(file.percentRead());
             }
 
-            bookInsert.finish();
+            rowImporter.finish();
 
         }
 
-        insertNames(connection, INSERT_AUTHOR, authors.entries());
-        insertNames(connection, INSERT_PUBLISHER, publishers.entries());
+        BatchInsert.insertAll(connection, INSERT_AUTHOR, authors.names());
+        BatchInsert.insertAll(connection, INSERT_PUBLISHER, publishers.names());
 
-        moveToTables(connection);
+        SqlStatements.execute(connection, ANALYZE_STAGING_AUTHOR, ANALYZE_STAGING_PUBLISHER, ANALYZE_STAGING_BOOK,
+                UPSERT_AUTHORS, UPSERT_PUBLISHERS, UPSERT_BOOKS);
 
-        LOG.info(report.summary());
+        if (LOG.isInfoEnabled()) {
+            LOG.info(report.summary());
+        }
 
         return report;
 
     }
 
-    private static void prepareStagingTables(Connection connection) throws SQLException {
-
-        try (Statement statement = connection.createStatement()) {
-
-            statement.execute(CREATE_STAGING_AUTHOR);
-            statement.execute(CREATE_STAGING_PUBLISHER);
-            statement.execute(CREATE_STAGING_BOOK);
-            statement.execute(TRUNCATE_STAGING_TABLES);
-
-        }
-
-    }
-
-    private static void insertNames(Connection connection, String insertSql, Set<NameValue> names) throws SQLException {
-
-        try (BatchInsert insert = BatchInsert.open(connection, insertSql)) {
-
-            for (NameValue name : names) {
-                insert.row(name.name());
-            }
-
-            insert.finish();
-
-        }
-
-    }
-
-    /** Adds new authors, publishers and books and updates the changed ones. */
-    private static void moveToTables(Connection connection) throws SQLException {
-
-        try (Statement statement = connection.createStatement()) {
-
-            statement.execute(ANALYZE_STAGING_AUTHOR);
-            statement.execute(ANALYZE_STAGING_PUBLISHER);
-            statement.execute(ANALYZE_STAGING_BOOK);
-
-            statement.execute(UPSERT_AUTHORS);
-            statement.execute(UPSERT_PUBLISHERS);
-            statement.execute(UPSERT_BOOKS);
-
-        }
-
-    }
-
-    private static final class RowImporter {
+    /** Owns the rejected file and the batch, so closing it closes both. */
+    private static final class RowImporter implements AutoCloseable {
 
         private final FileReport        report;
-        private final RejectedRowWriter rejected;
-        private final BatchInsert       bookInsert;
         private final NameDirectory     authors;
         private final NameDirectory     publishers;
+        private final RejectedRowWriter rejected;
+        private final BatchInsert       bookInsert;
         private final Set<String>       importedIsbns = new HashSet<>();
 
-        private RowImporter(FileReport report, RejectedRowWriter rejected, BatchInsert bookInsert,
-                             NameDirectory authors, NameDirectory publishers) {
+        private RowImporter(Connection connection, Path rejectedFile, FileReport report, NameDirectory authors,
+                            NameDirectory publishers) throws IOException, SQLException {
+
             this.report     = report;
-            this.rejected   = rejected;
-            this.bookInsert = bookInsert;
             this.authors    = authors;
             this.publishers = publishers;
+            this.rejected   = new RejectedRowWriter(rejectedFile, report);
+            this.bookInsert = BatchInsert.open(connection, INSERT_BOOK);
+
+        }
+
+        private void finish() throws SQLException {
+            bookInsert.finish();
+        }
+
+        @Override
+        public void close() throws IOException, SQLException {
+            try (rejected; bookInsert) {
+                // the two resources are closed by try-with-resources
+            }
         }
 
         /** Checks the row, then adds it to the batch of the staging table, or rejects it. */
@@ -222,13 +194,13 @@ class BookImporter {
             report.rowRead();
 
             if (row.malformed()) {
-                reject(row, RejectReason.MALFORMED_ROW, null);
+                rejected.reject(row, RejectReason.MALFORMED_ROW, null);
                 return;
             }
 
             for (BookColumn column : REQUIRED_COLUMNS) {
                 if (row.get(column).isBlank()) {
-                    reject(row, RejectReason.EMPTY_COLUMN, column);
+                    rejected.reject(row, RejectReason.EMPTY_COLUMN, column);
                     return;
                 }
             }
@@ -236,7 +208,7 @@ class BookImporter {
             Optional<String> isbn = IsbnNormalizer.normalize(row.get(BookColumn.ISBN));
 
             if (isbn.isEmpty()) {
-                reject(row, RejectReason.INVALID_ISBN, BookColumn.ISBN);
+                rejected.reject(row, RejectReason.INVALID_ISBN, BookColumn.ISBN);
                 return;
             }
 
@@ -247,7 +219,7 @@ class BookImporter {
                 Optional<String> url = BookValues.parseUrl(row.get(column));
 
                 if (url.isEmpty()) {
-                    reject(row, RejectReason.INVALID_URL, column);
+                    rejected.reject(row, RejectReason.INVALID_URL, column);
                     return;
                 }
 
@@ -258,26 +230,26 @@ class BookImporter {
             String title = TextCleaner.clean(row.get(BookColumn.TITLE));
 
             if (title.isEmpty()) {
-                reject(row, RejectReason.EMPTY_COLUMN, BookColumn.TITLE);
+                rejected.reject(row, RejectReason.EMPTY_COLUMN, BookColumn.TITLE);
                 return;
             }
 
             Optional<NameValue> author = authors.parse(row.get(BookColumn.AUTHOR));
 
             if (author.isEmpty()) {
-                reject(row, RejectReason.EMPTY_COLUMN, BookColumn.AUTHOR);
+                rejected.reject(row, RejectReason.EMPTY_COLUMN, BookColumn.AUTHOR);
                 return;
             }
 
             Optional<NameValue> publisher = publishers.parse(row.get(BookColumn.PUBLISHER));
 
             if (publisher.isEmpty()) {
-                reject(row, RejectReason.EMPTY_COLUMN, BookColumn.PUBLISHER);
+                rejected.reject(row, RejectReason.EMPTY_COLUMN, BookColumn.PUBLISHER);
                 return;
             }
 
             if (!importedIsbns.add(isbn.get())) {
-                reject(row, RejectReason.DUPLICATE_ISBN, BookColumn.ISBN);
+                rejected.reject(row, RejectReason.DUPLICATE_ISBN, BookColumn.ISBN);
                 return;
             }
 
@@ -285,8 +257,10 @@ class BookImporter {
 
             if (year == null) {
                 report.valueCorrected(BookColumn.YEAR.csvName() + " -> NULL");
-                LOG.info("{} line {}: year {} -> NULL, isbn {}", report.fileName(), row.line(),
-                        row.get(BookColumn.YEAR), isbn.get());
+                if (LOG.isInfoEnabled()) {
+                    LOG.info("{} line {}: year {} -> NULL, isbn {}", report.fileName(), row.line(),
+                            row.get(BookColumn.YEAR), isbn.get());
+                }
             }
 
             authors.accept(row.get(BookColumn.AUTHOR), author.get());
@@ -296,21 +270,6 @@ class BookImporter {
                     year == null ? null : year.toString(), urls.get(0), urls.get(1), urls.get(2));
 
             report.rowImported();
-
-        }
-
-        private void reject(CsvRow row, RejectReason reason, BookColumn column) throws IOException {
-
-            rejected.write(row, reason, column, column == null ? null : row.get(column));
-
-            report.rowRejected(reason);
-
-            if (column == null) {
-                LOG.error("{} line {}: {}", report.fileName(), row.line(), reason.text());
-            } else {
-                LOG.error("{} line {}: {}, column {}, value '{}'", report.fileName(), row.line(), reason.text(),
-                        column.csvName(), row.get(column));
-            }
 
         }
 

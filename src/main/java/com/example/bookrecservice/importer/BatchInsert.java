@@ -3,6 +3,7 @@ package com.example.bookrecservice.importer;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.Collection;
 
 /**
  * Inserts rows with one prepared {@code INSERT}, sending them in batches. With {@code reWriteBatchedInserts=true} in
@@ -26,6 +27,23 @@ final class BatchInsert implements AutoCloseable {
      */
     static BatchInsert open(Connection connection, String insertSql) throws SQLException {
         return new BatchInsert(connection.prepareStatement(insertSql));
+    }
+
+    /**
+     * Inserts one row for every value of the collection, for an {@code INSERT} with one column.
+     */
+    static void insertAll(Connection connection, String insertSql, Collection<String> values) throws SQLException {
+
+        try (BatchInsert insert = open(connection, insertSql)) {
+
+            for (String value : values) {
+                insert.row(value);
+            }
+
+            insert.finish();
+
+        }
+
     }
 
     /**

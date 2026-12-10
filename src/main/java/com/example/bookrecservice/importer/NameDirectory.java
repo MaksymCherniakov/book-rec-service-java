@@ -72,6 +72,19 @@ final class NameDirectory {
         return new HashSet<>(namesByValue.values());
     }
 
+    /** The name of every accepted entry once. */
+    Set<String> names() {
+
+        Set<String> names = new HashSet<>();
+
+        for (NameValue entry : entries()) {
+            names.add(entry.name());
+        }
+
+        return names;
+
+    }
+
     private static String toTitleCase(String name) {
 
         StringJoiner result = new StringJoiner(" ");

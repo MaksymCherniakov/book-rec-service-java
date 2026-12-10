@@ -1,0 +1,11 @@
+"User-ID";"Location";"Age"
+"900001";"testville, testshire, testland";NULL
+"900002";"teststadt, testland";"18"
+"900003";"westontest, ,";"244"
+"900004";"austintest, texastest, usatest";"34"
+"900005";"n/a, , ***";"30"
+"abc";"parisx, francex";"20"
+"900002";"otherx, placex";"40"
+"900008";"shortx"
+"900006";"barcelonatest, barcelonatest, spaintest";"26"
+"900007";"ferrolt / spaint, alabamat";"61"
