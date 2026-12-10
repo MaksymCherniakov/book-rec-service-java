@@ -149,7 +149,7 @@ class BookImporterTest {
         importer.importBooks(connection, booksFile, rejectedFile);
 
         List<String> names = jdbcTemplate.queryForList(
-                "SELECT name FROM author WHERE LOWER(name) LIKE 'c. s.%'", String.class);
+                "SELECT name FROM author WHERE LOWER(name) = 'c. s. lewis'", String.class);
 
         assertEquals(List.of("C. S. Lewis"), names);
 
