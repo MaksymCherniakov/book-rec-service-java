@@ -149,8 +149,9 @@ class DatasetImporterTest {
 
         Files.copy(FIXTURES.resolve("books.csv"), directory.resolve("books.csv"));
 
-        IllegalStateException exception = assertThrows(IllegalStateException.class,
-                () -> importerFor(directory).importAll());
+        DatasetImporter importer = importerFor(directory);
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class, importer::importAll);
 
         assertTrue(exception.getMessage().contains("users.csv"));
 
@@ -165,7 +166,9 @@ class DatasetImporterTest {
 
         long booksBefore = count("SELECT COUNT(*) FROM book");
 
-        assertThrows(IOException.class, () -> importerFor(directory).importAll());
+        DatasetImporter importer = importerFor(directory);
+
+        assertThrows(IOException.class, importer::importAll);
 
         assertEquals(booksBefore, count("SELECT COUNT(*) FROM book"));
         assertEquals(1, count("SELECT COUNT(*) FROM book WHERE isbn = ?", staleIsbn));

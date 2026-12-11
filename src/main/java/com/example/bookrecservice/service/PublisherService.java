@@ -32,19 +32,26 @@ public class PublisherService {
 
     @Transactional
     public PublisherDto create(String name) {
-        return publisherMapper.toDto(publisherRepository.save(new Publisher(name)));
+        return publisherMapper.toDto(
+            publisherRepository.save(
+                new Publisher(name.strip())
+            )
+        );
     }
 
     @Transactional
     public PublisherDto update(Long id, String name) {
+
         Publisher publisher = getPublisher(id);
-        publisher.setName(name);
+        publisher.setName(name.strip());
+
         return publisherMapper.toDto(publisher);
+
     }
 
     @Transactional
     public void delete(Long id) {
-        publisherRepository.deleteById(id);
+        publisherRepository.delete(getPublisher(id));
     }
 
     private Publisher getPublisher(Long id) {

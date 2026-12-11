@@ -32,14 +32,17 @@ public class AuthorService {
 
     @Transactional
     public AuthorDto create(String name) {
-        return authorMapper.toDto(authorRepository.save(new Author(name)));
+        return authorMapper.toDto(
+            authorRepository.save(
+                new Author(name.strip()))
+        );
     }
 
     @Transactional
     public AuthorDto update(Long id, String name) {
 
         Author author = getAuthor(id);
-        author.setName(name);
+        author.setName(name.strip());
 
         return authorMapper.toDto(author);
 
@@ -47,7 +50,7 @@ public class AuthorService {
 
     @Transactional
     public void delete(Long id) {
-        authorRepository.deleteById(id);
+        authorRepository.delete(getAuthor(id));
     }
 
     private Author getAuthor(Long id) {

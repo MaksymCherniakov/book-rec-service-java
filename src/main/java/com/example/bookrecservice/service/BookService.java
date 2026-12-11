@@ -74,9 +74,29 @@ public class BookService {
 
     }
 
+    public Page<BookDto> findByAuthorId(Long authorId, Pageable pageable) {
+
+        if (!authorRepository.existsById(authorId)) {
+            throw new EntityNotFoundException("Author %d not found".formatted(authorId));
+        }
+
+        return bookRepository.findByAuthorId(authorId, pageable).map(bookMapper::toDto);
+
+    }
+
+    public Page<BookDto> findByPublisherId(Long publisherId, Pageable pageable) {
+
+        if (!publisherRepository.existsById(publisherId)) {
+            throw new EntityNotFoundException("Publisher %d not found".formatted(publisherId));
+        }
+
+        return bookRepository.findByPublisherId(publisherId, pageable).map(bookMapper::toDto);
+
+    }
+
     @Transactional
     public void delete(String isbn) {
-        bookRepository.deleteByIsbn(isbn);
+        bookRepository.delete(getBook(isbn));
     }
 
     private Book getBook(String isbn) {
@@ -85,13 +105,15 @@ public class BookService {
     }
 
     private Author findOrCreateAuthor(String name) {
-        return authorRepository.findByNameIgnoreCase(name)
-                .orElseGet(() -> authorRepository.save(new Author(name)));
+        String trimmedName = name.strip();
+        return authorRepository.findByNameIgnoreCase(trimmedName)
+                .orElseGet(() -> authorRepository.save(new Author(trimmedName)));
     }
 
     private Publisher findOrCreatePublisher(String name) {
-        return publisherRepository.findByNameIgnoreCase(name)
-                .orElseGet(() -> publisherRepository.save(new Publisher(name)));
+        String trimmedName = name.strip();
+        return publisherRepository.findByNameIgnoreCase(trimmedName)
+                .orElseGet(() -> publisherRepository.save(new Publisher(trimmedName)));
     }
 
 }

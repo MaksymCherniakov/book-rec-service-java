@@ -83,7 +83,11 @@ class DatasetImporter {
                 fileNumber++;
 
                 logStart(file);
-                reports.add(entry.getValue().importFile(connection, inputFile(file), rejectedFile(file), fileNumber));
+
+                reports.add(
+                    entry.getValue().importFile(connection, inputFile(file), rejectedFile(file), fileNumber)
+                );
+
                 logFinish(file, reports.getLast());
 
             }

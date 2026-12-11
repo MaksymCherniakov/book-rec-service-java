@@ -1,5 +1,7 @@
 package com.example.bookrecservice.importer.clean;
 
+import com.example.bookrecservice.model.DataConstraints;
+
 import java.util.Optional;
 
 public final class BookValues {
@@ -11,7 +13,7 @@ public final class BookValues {
      * @return the year, or {@code null} if the year is not an integer from 1450 to 2005
      */
     public static Integer parseYear(String value) {
-        return Numbers.parseInRange(value, 1450, 2005);
+        return Numbers.parseInRange(value, DataConstraints.BOOK_PUBLICATION_YEAR_MIN, DataConstraints.BOOK_PUBLICATION_YEAR_MAX);
     }
 
     /**

@@ -3,8 +3,9 @@
 A REST API that recommends books by the ratings of a group of readers (age and location), based on the Books dataset
 (Kaggle, Amazon). The product spec — domain model, data cleaning rules, API — is in [SPEC.md](SPEC.md).
 
-**Status (task 5.3):** the persistence layer (Flyway schema, JPA entities, repositories, services with CRUD) and the CSV
-import of the dataset. The search API (5.4) is not implemented yet.
+**Status (task 5.4):** the persistence layer (Flyway schema, JPA entities, repositories, services with CRUD), the CSV
+import of the dataset and the REST API: search for the top books by age and location, CRUD for books, authors and
+publishers (see [API](#api)).
 
 ## Requirements
 
@@ -151,6 +152,33 @@ The limit is 10 minutes (SPEC.md, section 5.1). The report of one file in the lo
 }
 ```
 
+## API
+
+Start the application (`mvn spring-boot:run`) and open the Swagger UI at `http://localhost:8080/swagger-ui.html`
+(the OpenAPI document is at `/v3/api-docs`). The full contract — parameters, rules, statuses, errors — is in SPEC.md,
+section 4.
+
+```
+GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
+```
+
+- `books` (`/{isbn}`), `authors` and `publishers` (`/{id}`): `GET` list and one, `POST` (`201` + `Location`), `PUT`,
+  `DELETE` (`204`); `GET /api/v1/authors/{id}/books` and `GET /api/v1/publishers/{id}/books`.
+- Every list takes `page`, `size` and `sort` (`property,asc|desc`) and returns `{content, page}`.
+- Errors are RFC 9457 Problem Details (`application/problem+json`), without stack traces.
+
+How search works: one aggregating SQL query (`BookSearchRepository`). The database selects the explicit ratings
+(`1`–`10`; `0` is not counted) of the readers with the age and **all** the tags, groups them by book, keeps books with
+at least 2 such ratings, and sorts by the rounded average. A book with a single rating `10` is not in the result,
+because of the threshold of 2 ratings.
+
+Indexes: `reader_tag (tag_id, reader_id)`, `reader (age)`, the PK of `rating (reader_id, book_id)` and the index
+`rating (book_id) INCLUDE (score) WHERE score > 0` from migration `V3`. How they were checked: `EXPLAIN ANALYZE` of the
+query on the full data (1.0 million ratings). The main scenario uses the tag index, the PK of `reader` and the PK of
+`rating`, ~250 ms on the first run and ~30 ms later. Search without parameters reads all ratings: ~480 ms without the V3
+index and ~260 ms with it (Index Only Scan). An invalid request, for example `minAge=35&maxAge=30`, gets `400` with
+`errors: [{"parameter": "minAge", "message": "must be less than or equal to maxAge"}]`.
+
 ## Tests
 
 ```shell
@@ -178,7 +206,10 @@ What is tested (the rule from task 5.2: everything that has logic):
 
 - `DatabaseConstraintsTest` — every constraint from SPEC 3.1 rejects invalid data;
 - repository tests — custom `@Query` methods;
-- service tests — methods with conditions or several repository calls, against a real database.
+- service tests — methods with conditions or several repository calls, against a real database;
+- controller tests (`@WebMvcTest`, mocked services) — success and error answers of every endpoint;
+- `BookSearchServiceTest` — the search on a small controlled set of readers (the tags and names of the test data are
+  not in the dataset, so it works with a full database too).
 
 ## Database schema
 
@@ -203,6 +234,8 @@ src/main/java/com/example/bookrecservice
 ├── model        JPA entities
 ├── repository   Spring Data repositories
 ├── service      business logic and transactions, returns DTOs
+├── controller   REST controllers: only HTTP, no logic
+├── config       error handling (Problem Details), OpenAPI, parameter checks
 ├── dto          records that services accept and return
 └── importer     CSV import of the dataset
     ├── csv      streaming CSV reader, the columns of the three files

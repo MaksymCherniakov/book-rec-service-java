@@ -1,5 +1,7 @@
 package com.example.bookrecservice.importer.clean;
 
+import com.example.bookrecservice.model.DataConstraints;
+
 public final class ReaderValues {
 
     private ReaderValues() {
@@ -9,7 +11,7 @@ public final class ReaderValues {
      * @return the age, or {@code null} if the age is not an integer from 5 to 100
      */
     public static Integer parseAge(String value) {
-        return Numbers.parseInRange(value, 5, 100);
+        return Numbers.parseInRange(value, DataConstraints.READER_AGE_MIN, DataConstraints.READER_AGE_MAX);
     }
 
     /**

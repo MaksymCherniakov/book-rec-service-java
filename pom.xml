@@ -31,6 +31,7 @@
         <mapstruct.version>1.6.3</mapstruct.version>
         <!-- not managed by Spring Boot -->
         <commons-csv.version>1.14.1</commons-csv.version>
+        <springdoc.version>3.2.0</springdoc.version>
         <!-- newer than Spring Boot 4.2.0 manages: fix known CVEs; remove after upgrading Spring Boot -->
         <postgresql.version>42.7.15</postgresql.version>
         <tomcat.version>11.0.30</tomcat.version>
@@ -68,6 +69,11 @@
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-csv</artifactId>
             <version>${commons-csv.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
         </dependency>
 
         <dependency>

@@ -54,11 +54,15 @@ public final class LocationParser {
 
     }
 
-    private static long letterCount(String value) {
+    public static boolean isPlaceholder(String value) {
+        return PLACEHOLDERS.contains(value);
+    }
+
+    public static long letterCount(String value) {
         return value.codePoints().filter(Character::isLetter).count();
     }
 
-    private static String stripNonAlphanumericEnds(String value) {
+    public static String stripNonAlphanumericEnds(String value) {
 
         int start = 0;
         int end   = value.length();

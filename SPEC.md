@@ -8,7 +8,8 @@
 ### What it is
 
 A REST API microservice that recommends books based on reader ratings from the Books dataset (Kaggle, Amazon). The
-data gets into the database through a CSV import. The API only reads the data and returns JSON.
+data gets into the database through a CSV import. The API returns JSON and can also manage books, authors and
+publishers.
 
 ### Who it is for
 
@@ -36,11 +37,11 @@ GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
 ### What the series includes
 
 - Database schema and migrations.
-- Service layer with basic CRUD operations for all entities. It is used by the import and by tests, the API does
-  not expose it (section 7).
+- Service layer with basic CRUD operations for all entities. The API exposes it for books, authors and
+  publishers (section 4.6).
 - Import of three CSV files with data cleaning. The import is started manually: the application starts with the
   `--import` argument (section 2.6).
-- REST API: search for top books by age and location.
+- REST API: search for top books by age and location, CRUD for books, authors and publishers.
 
 ## 2. Dataset and cleaning rules
 
@@ -382,8 +383,11 @@ In addition to the PKs and the unique indexes from 3.1:
 | `reader (age)` | search: the `minAge` / `maxAge` filter |
 | `rating (book_id)` | import: deleting old books (section 5.2) checks the FK `rating.book_id`; without an index it reads the whole `rating` table for each book |
 | `book (author_id)`, `book (publisher_id)` | import: deleting old authors and publishers (section 5.2) checks the FK |
+| `rating (book_id) INCLUDE (score) WHERE score > 0` | search without a reader filter: the explicit ratings are read from the index only, already ordered by book, and grouped without reading the `rating` table. `EXPLAIN ANALYZE` on the full data: the search without parameters takes ~480 ms without this index and ~260 ms with it |
 
-In search, the ratings of readers are found by the PK `rating (reader_id, book_id)`, so no extra index is needed.
+In search with a reader filter, the ratings of the selected readers are found by the PK `rating (reader_id, book_id)`,
+so no extra index is needed for them. `EXPLAIN ANALYZE` of the main scenario (~250 ms on the first run) shows:
+`reader_tag (tag_id, reader_id)` for the tags, the PK of `reader` for the age, the PK of `rating` for the ratings.
 The import finds books and readers by the unique indexes on `book (isbn)` and `reader (user_id)`.
 
 ### 3.3. Relationships
@@ -466,11 +470,15 @@ Only `score` stays in `rating` — it depends on the whole key `(reader_id, book
 
 ### 4.1. Resources and endpoints
 
-| Resource | Method | Endpoint |
-|---|---|---|
-| Book | `GET` | `/api/v1/books/search` |
+| Resource | Endpoints |
+|---|---|
+| Book search | `GET /api/v1/books/search` (section 4.2) |
+| Book | `GET`, `POST /api/v1/books`; `GET`, `PUT`, `DELETE /api/v1/books/{isbn}` |
+| Author | `GET`, `POST /api/v1/authors`; `GET`, `PUT`, `DELETE /api/v1/authors/{id}`; `GET /api/v1/authors/{id}/books` |
+| Publisher | `GET`, `POST /api/v1/publishers`; `GET`, `PUT`, `DELETE /api/v1/publishers/{id}`; `GET /api/v1/publishers/{id}/books` |
 
-The response is JSON, UTF-8. There is no authorization.
+Details of books, authors and publishers are in section 4.6. The response is JSON, UTF-8. There is no authorization.
+The OpenAPI document is at `/v3/api-docs`, the Swagger UI is at `/swagger-ui.html`.
 
 ### 4.2. Search scenario
 
@@ -485,13 +493,18 @@ GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
 | `minAge` | integer, `5`–`100`, inclusive | no lower limit |
 | `maxAge` | integer, `5`–`100`, inclusive, `>= minAge` | no upper limit |
 | `location` | tags separated by commas, after normalization 1–10 different tags (rules below) | no filter |
+| `author` | exact author name, ignoring case, spaces at the ends are trimmed, not blank | no filter |
+| `minYear` | integer, `1450`–`2005`, inclusive | no lower limit |
+| `maxYear` | integer, `1450`–`2005`, inclusive, `>= minYear` | no upper limit |
 | `page` | page number, integer, `>= 0` | `0` |
 | `size` | page size, integer, `1`–`100` | `20` |
+| `sort` | `property,direction` (rule SEARCH-010) | `averageRating,desc` |
 
 **Rules**
 
 - **SEARCH-001** Unknown parameter (`?foo=1`, `?minage=30` — names are case-sensitive) — `400`, `errors` has `parameter` with its
-  name and `message` = `unknown parameter`. This way a typo in a name does not silently turn into a search without
+  name and `message` = `unknown parameter`. Known parameters: `minAge`, `maxAge`, `location`, `author`, `minYear`,
+  `maxYear`, `page`, `size`, `sort`. This way a typo in a name does not silently turn into a search without
   a filter.
 - **SEARCH-002** A parameter is given twice (`?minAge=30&minAge=40`) — `400`, `message` = `duplicate parameter`.
 - **SEARCH-003** `minAge` or `maxAge` is set — readers without age are not included. Not set — they are included.
@@ -527,6 +540,9 @@ GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
   a single "10". A limit of 3 is too high for small groups: in the main scenario (~100 readers, ~220 ratings) no
   book has 3 ratings, and 8 books have 2 ratings.
 - **SEARCH-008** Without any parameters — top books among all readers, the first page.
+- **SEARCH-012** `author` — only books of this author are counted. An author that does not exist — `200` with an empty
+  `content`. `minYear` or `maxYear` is set — books without `publicationYear` are not included. Not set — they are
+  included. Age, location, author and year filters work together (all of them must match).
 
 **Result item**
 
@@ -552,9 +568,18 @@ GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
 
 ### 4.3. Pagination and sorting
 
-- **SEARCH-010** Sorting is fixed, there is no `sort` parameter: rounded `averageRating` (the same value as in the response)
-  descending, then `ratingsCount` descending, then `isbn` ascending (so that the order is stable).
-- Sorting uses the rounded value: books with the same visible `averageRating` are always ordered by
+Every list endpoint (the search, the lists of books, authors and publishers, the books of an author or a publisher)
+takes `page`, `size` and `sort` and returns the envelope below. `page` is an integer `>= 0`, default `0`; `size` is an integer
+`1`–`100`, default `20`. The allowed `sort` properties and the default sort of each endpoint are in rule SEARCH-010
+(search) and in the endpoint table of section 4.6 (other lists).
+
+- **SEARCH-010** Default sorting: rounded `averageRating` (the same value as in the response) descending, then
+  `ratingsCount` descending, then `isbn` ascending (so that the order is stable). The `sort` parameter changes the
+  first key: `averageRating`, `ratingsCount`, `title`, `publicationYear` or `isbn`, with `asc` or `desc` (`sort=title,asc`;
+  without a direction — `asc`; any other property or direction — `400`). After the chosen key the order continues with
+  the default keys that are not used yet (`averageRating` desc, `ratingsCount` desc, `isbn` asc). A book without
+  `publicationYear` is last in both directions.
+- Sorting by `averageRating` uses the rounded value: books with the same visible `averageRating` are always ordered by
   `ratingsCount`. With the exact value, a book with `9.3349` (2 ratings) would be above a book with `9.3333`
   (15 ratings), although both show `9.33`.
 - **SEARCH-011** A page outside the result — `200` with an empty `content`.
@@ -568,14 +593,14 @@ GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
 
 ### 4.4. Error format
 
-Problem Details (RFC 9457), `Content-Type: application/problem+json`:
+Problem Details (RFC 9457), `Content-Type: application/problem+json`. The field `type` is not written: when it is
+absent, it is `about:blank` (RFC 9457). Messages are always in English.
 
 ```json
 {
-  "type": "about:blank",
   "title": "Bad Request",
   "status": 400,
-  "detail": "Request parameters are invalid",
+  "detail": "Request is invalid",
   "instance": "/api/v1/books/search",
   "errors": [
     { "parameter": "minAge", "message": "must be less than or equal to maxAge" }
@@ -585,17 +610,85 @@ Problem Details (RFC 9457), `Content-Type: application/problem+json`:
 
 | Status | When |
 |---|---|
-| `400` | Invalid, unknown or repeated parameter (`errors` — all such parameters) |
-| `404` | Unknown path |
-| `405` | The method is not `GET` (`POST /api/v1/books/search`), header `Allow: GET` |
+| `400` | Invalid, unknown or repeated parameter, invalid or unreadable body, invalid value of `sort` (`errors` — all such parameters or fields) |
+| `404` | Unknown path, or the book, author or publisher does not exist |
+| `405` | The method is not allowed for the path (`POST /api/v1/books/search`), header `Allow` has the allowed methods |
+| `409` | The request breaks uniqueness or a link (section 4.6) |
 | `500` | Server error, no stack trace in the response |
 
-All errors (`400`, `404`, `405`, `500`) use the Problem Details format above; `errors` is only in `400`.
+All errors (`400`, `404`, `405`, `409`, `500`) use the Problem Details format above; `errors` is only in `400`. The
+`detail` of `404`, `405`, `409` says what happened (`Book not found: 0439136350`); the `detail` of `500` is the same
+for every error and has no internal information.
 
 ### 4.5. Slug
 
 Slugs are not used. A book is identified by its ISBN: it is unique, it does not change between imports, and it has
-only `0-9` and `A-Z`.
+only `0-9` and `A-Z`. An author and a publisher are identified by `id`: it does not change between imports
+(section 5.2).
+
+### 4.6. Books, authors and publishers
+
+All bodies are JSON. A request with an invalid body or with a field that fails a rule below — `400`, `errors` has one
+item for every invalid field (`parameter` is the field name). Response bodies are DTOs, never JPA entities.
+
+**Author and publisher** (the same fields and rules)
+
+| Field | Request | Response | Rule |
+|---|---|---|---|
+| `id` | no | yes | generated by the database |
+| `name` | yes | yes | not blank, up to 500 characters, spaces at the ends are trimmed |
+
+**Book**
+
+| Field | Request | Response | Rule |
+|---|---|---|---|
+| `isbn` | only in `POST` | yes | 10 characters, `^([0-9]{9}[0-9X]|B[0-9A-Z]{9})$` |
+| `title` | yes | yes | not blank, up to 1000 characters |
+| `author` | yes | yes | author name, not blank, up to 500 characters |
+| `publisher` | yes | yes | publisher name, not blank, up to 500 characters |
+| `publicationYear` | yes | yes | integer `1450`–`2005` or `null` (unknown) |
+| `imageUrlSmall`, `imageUrlMedium`, `imageUrlLarge` | yes | yes | starts with `http://` or `https://`, up to 1000 characters |
+
+If the author or the publisher of a book does not exist (names are compared ignoring case), it is created.
+
+**Endpoints**
+
+| Method | Endpoint | Success | Description |
+|---|---|---|---|
+| `GET` | `/api/v1/books` | `200` page | list of books; `sort`: `isbn`, `title`, `publicationYear`, default `isbn,asc` |
+| `GET` | `/api/v1/books/{isbn}` | `200` | one book |
+| `POST` | `/api/v1/books` | `201` + `Location: /api/v1/books/{isbn}` | create a book |
+| `PUT` | `/api/v1/books/{isbn}` | `200` | replace all fields of a book (the body has no `isbn`) |
+| `DELETE` | `/api/v1/books/{isbn}` | `204` | delete a book |
+| `GET` | `/api/v1/authors` | `200` page | list of authors; `sort`: `id`, `name`, default `name,asc` |
+| `GET` | `/api/v1/authors/{id}` | `200` | one author |
+| `GET` | `/api/v1/authors/{id}/books` | `200` page | books of the author; same `sort` as the list of books |
+| `POST` | `/api/v1/authors` | `201` + `Location: /api/v1/authors/{id}` | create an author |
+| `PUT` | `/api/v1/authors/{id}` | `200` | rename an author |
+| `DELETE` | `/api/v1/authors/{id}` | `204` | delete an author |
+| `GET` | `/api/v1/publishers` | `200` page | list of publishers; `sort`: `id`, `name`, default `name,asc` |
+| `GET` | `/api/v1/publishers/{id}` | `200` | one publisher |
+| `GET` | `/api/v1/publishers/{id}/books` | `200` page | books of the publisher; same `sort` as the list of books |
+| `POST` | `/api/v1/publishers` | `201` + `Location: /api/v1/publishers/{id}` | create a publisher |
+| `PUT` | `/api/v1/publishers/{id}` | `200` | rename a publisher |
+| `DELETE` | `/api/v1/publishers/{id}` | `204` | delete a publisher |
+
+**Rules**
+
+- **API-001** A book, an author or a publisher that does not exist (`GET`, `PUT`, `DELETE`, and the `books` of an author
+  or a publisher) — `404`. A path `id` that is not a number — `400`.
+- **API-002** `409` when a request breaks uniqueness or a link:
+    - `POST` of a book with an ISBN that already exists;
+    - `POST` or `PUT` of an author or a publisher with a name that another author or publisher already has (names are
+      compared ignoring case);
+    - `DELETE` of an author or a publisher that still has books;
+    - `DELETE` of a book that still has ratings.
+- **API-003** Lists use the page envelope and the `page`, `size`, `sort` parameters of section 4.3. `sort` has one
+  property and an optional direction, `property,asc` or `property,desc`; without a direction it is `asc`.
+- **API-004** The list endpoints and the search reject an unknown or a repeated query parameter with `400` (same
+  messages as in the search rules).
+- **API-005** The import (section 5.2) removes records that are not in the CSV files. A book, an author or a
+  publisher created through the API stays in the database until the next import.
 
 ## 5. Non-functional requirements
 
@@ -678,6 +771,7 @@ Results:
 | Spring Web (`spring-boot-starter-webmvc`) | from Spring Boot |
 | Spring Data JPA | from Spring Boot |
 | Flyway | from Spring Boot |
+| springdoc (`springdoc-openapi-starter-webmvc-ui`) | 3.x, version set explicitly (not managed by Spring Boot) |
 | PostgreSQL | 17, in Docker Compose |
 | Docker | Docker Compose, only for PostgreSQL (`docker-compose.yml`) |
 | Maven | project build |
@@ -686,7 +780,8 @@ Constraints:
 
 - The database schema is created only by Flyway migrations. Hibernate only checks that the entities match the
   schema (`spring.jpa.hibernate.ddl-auto: validate`) and never changes it.
-- Data gets into the database only through the CSV import.
+- The dataset (books, authors, publishers, readers, ratings) gets into the database through the CSV import. The API
+  can also create, change and delete books, authors and publishers (section 4.6).
 - PostgreSQL runs in Docker Compose (`docker-compose.yml`). The application is not packed into a container: it runs
   on the developer's machine (`./mvnw spring-boot:run` or `java -jar`), there is no Dockerfile.
 
@@ -694,8 +789,9 @@ Constraints:
 
 **API**
 
-- Any endpoints except `GET /api/v1/books/search`: book details, lists of authors, publishers, tags.
-- Writing data through the API: adding or changing books, readers, ratings.
+- Endpoints for readers, ratings and tags: the API has only books, authors and publishers.
+- Writing readers, ratings and tags through the API.
+- Slugs in URLs: books are identified by ISBN, authors and publishers by `id`.
 - Authorization and user roles.
 - UI.
 
@@ -704,7 +800,7 @@ Constraints:
 - Personal recommendations and ML models (similar readers, similar books).
 - Weighted rating (Bayesian average, etc.): the rating is a simple average of explicit ratings.
 - A parameter for the minimum number of ratings: the limit is fixed, 2 explicit ratings.
-- Search by title, author or publisher.
+- Search by title or publisher. Search by author is only an exact name filter (`author` parameter).
 
 **Data**
 
