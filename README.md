@@ -231,12 +231,16 @@ The constraints, indexes and the reasons for this model (2NF) are in SPEC.md, se
 
 ```
 src/main/java/com/example/bookrecservice
-├── model        JPA entities
-├── repository   Spring Data repositories
-├── service      business logic and transactions, returns DTOs
-├── controller   REST controllers: only HTTP, no logic
-├── config       error handling (Problem Details), OpenAPI, parameter checks
-├── dto          records that services accept and return
+├── api          REST API
+│   ├── model        JPA entities
+│   ├── repository   Spring Data repositories
+│   ├── service      business logic and transactions, returns DTOs
+│   ├── mapper       entity to DTO mapping
+│   ├── controller   REST controllers: only HTTP, no logic
+│   ├── config       error handling (Problem Details), OpenAPI, parameter checks
+│   └── dto          records that services accept and return
+├── config       import settings (shared)
+├── model        database limits used by the API and the import (shared)
 └── importer     CSV import of the dataset
     ├── csv      streaming CSV reader, the columns of the three files
     ├── clean    cleaning rules for the values (SPEC.md, section 2)
