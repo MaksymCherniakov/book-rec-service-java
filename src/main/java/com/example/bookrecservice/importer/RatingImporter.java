@@ -76,14 +76,8 @@ class RatingImporter implements FileImporter {
 
         SqlStatements.execute(connection, CREATE_STAGING_RATING, TRUNCATE_STAGING_RATING);
 
-        long totalRows;
-
-        try (CsvFile counted = CsvFile.openRatings(inputFile)) {
-            totalRows = counted.countRows();
-        }
-
         FileReport   report  = new FileReport(inputFile.getFileName().toString(), fileNumber,
-                                       DatasetImporter.FILE_COUNT, totalRows);
+                                       DatasetImporter.FILE_COUNT);
         Set<Integer> userIds = loadUserIds(connection);
         Set<String>  isbns   = loadIsbns(connection);
 

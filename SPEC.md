@@ -289,11 +289,11 @@ column — `empty column`.
 | `duplicate rating` | `ratings.csv` | this reader's rating for this book is already taken from another row |
 
 **IMPORT-013** Progress: while a file is being read, the import writes an `INFO` line to the log each time another 5% of the
-file is read (file name, its number and the number of files, percent of the file read, rows processed of the rows in the file):
-`users.csv (file 2 of 3): 45% read, rows processed 125486 of 278858`. The rows in the file are counted before the file is
-imported.
+file is read (file name, its number and the number of files, percent of the file read, rows processed so far):
+`users.csv (file 2 of 3): 45% read, rows processed 125486`. Each file is read once; the rows are not counted before the
+import.
 The percent is the share of the file bytes already read. When the whole file is read, the import writes one more line with the number of the rows that were really
-processed: `books.csv (file 1 of 3): 100% read, rows processed 271379 of 271379`.
+processed: `books.csv (file 1 of 3): 100% read, rows processed 271379`.
 Without the progress, a long import looks like a frozen application.
 Before each file the import writes `start import <file>`, after it `finish import <file>`; the duration of the file is
 the difference of the times of these two log lines. At the end the import writes the start time, the end time and the

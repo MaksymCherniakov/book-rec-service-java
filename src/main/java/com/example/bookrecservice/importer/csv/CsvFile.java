@@ -86,20 +86,6 @@ public final class CsvFile implements AutoCloseable {
         return new CsvFile(path, StandardCharsets.ISO_8859_1, false, RatingColumn.values());
     }
 
-    /** Reads the rest of the file and returns the number of rows in it. */
-    public long countRows() {
-
-        long rows = 0;
-
-        while (hasNext()) {
-            next();
-            rows++;
-        }
-
-        return rows;
-
-    }
-
     public int percentRead() {
 
         if (size == 0) {

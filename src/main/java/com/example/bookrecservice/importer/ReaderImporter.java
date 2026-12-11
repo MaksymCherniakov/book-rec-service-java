@@ -110,14 +110,8 @@ class ReaderImporter implements FileImporter {
         SqlStatements.execute(connection, CREATE_STAGING_TAG, CREATE_STAGING_READER, CREATE_STAGING_READER_TAG,
                 TRUNCATE_STAGING_TABLES);
 
-        long totalRows;
-
-        try (CsvFile counted = CsvFile.openReaders(inputFile)) {
-            totalRows = counted.countRows();
-        }
-
         FileReport  report   = new FileReport(inputFile.getFileName().toString(), fileNumber,
-                                       DatasetImporter.FILE_COUNT, totalRows);
+                                       DatasetImporter.FILE_COUNT);
         Set<String> tagNames = new HashSet<>();
 
         try (CsvFile file = CsvFile.openReaders(inputFile);

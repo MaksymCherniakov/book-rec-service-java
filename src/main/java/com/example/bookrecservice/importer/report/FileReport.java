@@ -15,7 +15,6 @@ public final class FileReport {
     private final String fileName;
     private final int    fileNumber;
     private final int    fileCount;
-    private final long   rowsTotal;
     private final Instant startedAt = Instant.now();
 
     private Instant finishedAt;
@@ -29,13 +28,11 @@ public final class FileReport {
     /**
      * @param fileNumber the place of the file in the import, starting with 1
      * @param fileCount  the number of files in the import
-     * @param rowsTotal  the number of rows in the file
      */
-    public FileReport(String fileName, int fileNumber, int fileCount, long rowsTotal) {
+    public FileReport(String fileName, int fileNumber, int fileCount) {
         this.fileName   = fileName;
         this.fileNumber = fileNumber;
         this.fileCount  = fileCount;
-        this.rowsTotal  = rowsTotal;
     }
 
     public void rowRead() {
@@ -93,10 +90,6 @@ public final class FileReport {
 
     public int fileCount() {
         return fileCount;
-    }
-
-    public long rowsTotal() {
-        return rowsTotal;
     }
 
     public long correctedValues(String description) {

@@ -39,8 +39,8 @@ public final class ProgressLog {
     private void write(int percentRead) {
 
         if (LOG.isInfoEnabled()) {
-            LOG.info("{} (file {} of {}): {}% read, rows processed {} of {}", report.fileName(), report.fileNumber(),
-                    report.fileCount(), percentRead, report.rowsRead(), report.rowsTotal());
+            LOG.info("{} (file {} of {}): {}% read, rows processed {}", report.fileName(), report.fileNumber(),
+                    report.fileCount(), percentRead, report.rowsRead());
         }
 
     }

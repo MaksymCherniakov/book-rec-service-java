@@ -101,7 +101,7 @@ and value that caused it.
 While a file is read, the log has a line every 5% of the file:
 
 ```
-books.csv (file 1 of 3): 5% read, rows processed 13765 of 271379
+books.csv (file 1 of 3): 5% read, rows processed 13765
 ```
 
 When a file is finished, the log has the line `========== finish import books.csv ==========` and the report of the

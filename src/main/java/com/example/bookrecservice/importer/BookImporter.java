@@ -95,6 +95,7 @@ class BookImporter implements FileImporter {
                     FROM staging_author
             ON CONFLICT ((LOWER(name))) DO UPDATE
             SET name = EXCLUDED.name
+            WHERE author.name IS DISTINCT FROM EXCLUDED.name
             """;
 
     private static final String UPSERT_PUBLISHERS = """
@@ -103,6 +104,7 @@ class BookImporter implements FileImporter {
                     FROM staging_publisher
             ON CONFLICT ((LOWER(name))) DO UPDATE
             SET name = EXCLUDED.name
+            WHERE publisher.name IS DISTINCT FROM EXCLUDED.name
             """;
 
     private static final String UPSERT_BOOKS = """
@@ -137,14 +139,8 @@ class BookImporter implements FileImporter {
         SqlStatements.execute(connection, CREATE_STAGING_AUTHOR, CREATE_STAGING_PUBLISHER, CREATE_STAGING_BOOK,
                 TRUNCATE_STAGING_TABLES);
 
-        long totalRows;
-
-        try (CsvFile counted = CsvFile.openBooks(inputFile)) {
-            totalRows = counted.countRows();
-        }
-
         FileReport    report     = new FileReport(inputFile.getFileName().toString(), fileNumber,
-                                           DatasetImporter.FILE_COUNT, totalRows);
+                                           DatasetImporter.FILE_COUNT);
         NameDirectory authors    = NameDirectory.authors();
         NameDirectory publishers = NameDirectory.publishers();
 
