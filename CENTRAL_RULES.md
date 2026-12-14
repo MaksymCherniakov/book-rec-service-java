@@ -126,6 +126,12 @@
 - Comments say what the data is for, not which values it has.
 - Texts that the user sees and values inside annotations stay as literals.
 
+## Clean code principles
+- Follow @.claude/conventions/ub-mode.md (Robert C. Martin, "Clean Code"): first make it work, then make it right.
+- Follow @.claude/conventions/code-style.md: general rules for names, methods, classes, comments and errors.
+- If ub-mode.md disagrees with this file, this file wins. For example, the "Commit and Push" section of ub-mode.md
+  does not apply: the user does all git changes themselves (see "Do NOT").
+
 ## Do NOT
 - Do not add changes in this file without asking
 - Do not add dependencies without asking
