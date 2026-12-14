@@ -15,6 +15,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -61,6 +63,16 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
         return problem(HttpStatus.CONFLICT, "The request conflicts with existing data", request);
 
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<Object> handleUnauthorized(HttpServletRequest request) {
+        return problem(HttpStatus.UNAUTHORIZED, "A valid bearer token is required", request);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Object> handleForbidden(HttpServletRequest request) {
+        return problem(HttpStatus.FORBIDDEN, "Access is denied", request);
     }
 
     @ExceptionHandler(Exception.class)

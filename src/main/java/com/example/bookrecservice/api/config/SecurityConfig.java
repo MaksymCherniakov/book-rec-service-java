@@ -1,5 +1,6 @@
 package com.example.bookrecservice.api.config;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -7,7 +8,12 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * The service is an OAuth2 resource server: Keycloak issues the tokens, the service only checks the signature and the
@@ -21,7 +27,9 @@ public class SecurityConfig {
     };
 
     @Bean
-    public SecurityFilterChain apiSecurityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain apiSecurityFilterChain(HttpSecurity http,
+                                                      AuthenticationEntryPoint unauthorizedEntryPoint,
+                                                      AccessDeniedHandler forbiddenHandler) throws Exception {
         return http
                 // a bearer token is sent by the client code, not by the browser on its own, and there are no
                 // cookies or sessions, so there is nothing for a CSRF attack to use
@@ -35,8 +43,40 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, ApiPaths.API_V1_ALL).authenticated()
                         .requestMatchers(HttpMethod.GET, PUBLIC_PATHS).permitAll()
                         .anyRequest().denyAll())
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(Customizer.withDefaults())
+                        .authenticationEntryPoint(unauthorizedEntryPoint)
+                        .accessDeniedHandler(forbiddenHandler))
                 .build();
+    }
+
+    // 401: no token or a bad token. The standard class sets the status and the WWW-Authenticate header (RFC 6750),
+    // ApiExceptionHandler writes the body, so the error looks like every other error of the API
+    @Bean
+    public AuthenticationEntryPoint unauthorizedEntryPoint(
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) {
+
+        BearerTokenAuthenticationEntryPoint bearerEntryPoint = new BearerTokenAuthenticationEntryPoint();
+
+        return (request, response, exception) -> {
+            bearerEntryPoint.commence(request, response, exception);
+            exceptionResolver.resolveException(request, response, null, exception);
+        };
+
+    }
+
+    // 403: the token is valid but does not give the access
+    @Bean
+    public AccessDeniedHandler forbiddenHandler(
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) {
+
+        BearerTokenAccessDeniedHandler bearerHandler = new BearerTokenAccessDeniedHandler();
+
+        return (request, response, exception) -> {
+            bearerHandler.handle(request, response, exception);
+            exceptionResolver.resolveException(request, response, null, exception);
+        };
+
     }
 
 }

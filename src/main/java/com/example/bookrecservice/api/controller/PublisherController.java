@@ -1,6 +1,7 @@
 package com.example.bookrecservice.api.controller;
 
 import com.example.bookrecservice.api.config.ApiPaths;
+import com.example.bookrecservice.api.config.OpenApiConfig;
 import com.example.bookrecservice.api.dto.BookDto;
 import com.example.bookrecservice.api.dto.ListParams;
 import com.example.bookrecservice.api.dto.PageResponse;
@@ -10,6 +11,7 @@ import com.example.bookrecservice.api.service.BookService;
 import com.example.bookrecservice.api.service.PagingParameters;
 import com.example.bookrecservice.api.service.PublisherService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springdoc.core.annotations.ParameterObject;
@@ -67,6 +69,7 @@ public class PublisherController {
         return PageResponse.from(bookService.findByPublisherId(id, BookController.pageable(params)));
     }
 
+    @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
     @PostMapping
     @Operation(summary = "Create a publisher; 409 if the name is taken")
     public ResponseEntity<PublisherDto> create(@Valid @RequestBody PublisherRequest request) {
@@ -82,12 +85,14 @@ public class PublisherController {
 
     }
 
+    @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
     @PutMapping("/{id}")
     @Operation(summary = "Rename a publisher; 409 if the name is taken")
     public PublisherDto update(@PathVariable Long id, @Valid @RequestBody PublisherRequest request) {
         return publisherService.update(id, request.name());
     }
 
+    @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a publisher; 409 if the publisher has books")
     public ResponseEntity<Void> delete(@PathVariable Long id) {

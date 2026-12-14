@@ -130,8 +130,7 @@
 - Follow @.claude/conventions/ub-mode.md (Robert C. Martin, "Clean Code"): first make it work, then make it right.
 - Follow @.claude/conventions/code-style.md: general rules for names, methods, classes, comments and errors.
 - If ub-mode.md disagrees with this file, this file wins. For example, the "Commit and Push" section of ub-mode.md
-  does not apply: the user does all git changes themselves, and the deny rules in `.claude/settings.json`
-  block the git commands that change the repository.
+  does not apply: the user does all git changes themselves.
 
 ## Do NOT
 - Do not add changes in this file without asking

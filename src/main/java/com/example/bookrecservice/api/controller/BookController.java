@@ -1,6 +1,7 @@
 package com.example.bookrecservice.api.controller;
 
 import com.example.bookrecservice.api.config.ApiPaths;
+import com.example.bookrecservice.api.config.OpenApiConfig;
 import com.example.bookrecservice.api.dto.BookCreateRequest;
 import com.example.bookrecservice.api.dto.BookDto;
 import com.example.bookrecservice.api.dto.BookRequest;
@@ -13,6 +14,7 @@ import com.example.bookrecservice.api.service.BookSearchService;
 import com.example.bookrecservice.api.service.BookService;
 import com.example.bookrecservice.api.service.PagingParameters;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springdoc.core.annotations.ParameterObject;
@@ -76,6 +78,7 @@ public class BookController {
         return bookService.findByIsbn(isbn);
     }
 
+    @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
     @PostMapping
     @Operation(summary = "Create a book")
     public ResponseEntity<BookDto> create(@Valid @RequestBody BookCreateRequest request) {
@@ -91,12 +94,14 @@ public class BookController {
 
     }
 
+    @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
     @PutMapping(ISBN_PATH)
     @Operation(summary = "Replace all fields of a book")
     public BookDto update(@PathVariable String isbn, @Valid @RequestBody BookRequest request) {
         return bookService.update(isbn, request);
     }
 
+    @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
     @DeleteMapping(ISBN_PATH)
     @Operation(summary = "Delete a book; 409 if the book has ratings")
     public ResponseEntity<Void> delete(@PathVariable String isbn) {

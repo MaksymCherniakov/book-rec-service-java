@@ -33,7 +33,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // the access rules of the filter chain; the controller is only an example endpoint behind the rules
@@ -119,6 +121,8 @@ class SecurityAccessTest {
         mockMvc.perform(post(BOOKS_URL).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(createRequest)))
                 .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401))
                 .andExpect(header().exists(HttpHeaders.WWW_AUTHENTICATE));
 
     }
@@ -128,7 +132,9 @@ class SecurityAccessTest {
 
         mockMvc.perform(put(BOOKS_URL + "/" + book.isbn()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(updateRequest)))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401));
 
     }
 
@@ -137,7 +143,9 @@ class SecurityAccessTest {
 
         mockMvc.perform(patch(BOOKS_URL + "/" + book.isbn()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(updateRequest)))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401));
 
     }
 
@@ -145,7 +153,9 @@ class SecurityAccessTest {
     void delete_shouldReturnUnauthorized_whenNoTokenIsSent() throws Exception {
 
         mockMvc.perform(delete(BOOKS_URL + "/" + book.isbn()))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401));
 
     }
 
@@ -157,7 +167,9 @@ class SecurityAccessTest {
         mockMvc.perform(post(BOOKS_URL).header(HttpHeaders.AUTHORIZATION, "Bearer " + invalidToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(createRequest)))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401));
 
     }
 
@@ -168,7 +180,9 @@ class SecurityAccessTest {
 
         // a token that is sent must be valid, even when the endpoint is public
         mockMvc.perform(get(BOOKS_URL).header(HttpHeaders.AUTHORIZATION, "Bearer " + invalidToken))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401));
 
     }
 
@@ -206,7 +220,9 @@ class SecurityAccessTest {
     void other_shouldReturnUnauthorized_whenPathIsOutsideTheApiAndNoTokenIsSent() throws Exception {
 
         mockMvc.perform(get(OTHER_URL))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401));
 
     }
 
@@ -214,7 +230,10 @@ class SecurityAccessTest {
     void other_shouldReturnForbidden_whenPathIsOutsideTheApiAndTokenIsValid() throws Exception {
 
         mockMvc.perform(get(OTHER_URL).with(jwt()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.instance").value(OTHER_URL));
 
     }
 
