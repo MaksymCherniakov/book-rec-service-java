@@ -1,6 +1,7 @@
 package com.example.bookrecservice.api.controller;
 
 import com.example.bookrecservice.api.dto.BookCreateRequest;
+import com.example.bookrecservice.api.config.SecurityConfig;
 import com.example.bookrecservice.api.dto.BookDto;
 import com.example.bookrecservice.api.dto.BookRequest;
 import com.example.bookrecservice.api.dto.BookSearchItemDto;
@@ -15,12 +16,14 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
@@ -33,6 +36,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -43,6 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(BookController.class)
+@Import(SecurityConfig.class)
 class BookControllerTest {
 
     private static final String BOOKS_URL  = "/api/v1/books";
@@ -53,6 +58,9 @@ class BookControllerTest {
 
     @Autowired
     private JsonMapper jsonMapper;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
 
     @MockitoBean
     private BookService bookService;
@@ -200,7 +208,7 @@ class BookControllerTest {
 
         when(bookService.create(eq(book.isbn()), any(BookRequest.class))).thenReturn(book);
 
-        mockMvc.perform(post(BOOKS_URL).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(BOOKS_URL).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(createRequest)))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "http://localhost" + BOOKS_URL + "/" + book.isbn()))
@@ -213,7 +221,7 @@ class BookControllerTest {
     @Test
     void create_shouldReturnBadRequestWithEveryInvalidField_whenBodyBreaksRules() throws Exception {
 
-        mockMvc.perform(post(BOOKS_URL).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(BOOKS_URL).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(invalidCreateRequest)))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -228,7 +236,7 @@ class BookControllerTest {
     @Test
     void create_shouldReturnBadRequest_whenBodyIsNotJson() throws Exception {
 
-        mockMvc.perform(post(BOOKS_URL).contentType(MediaType.APPLICATION_JSON).content("{"))
+        mockMvc.perform(post(BOOKS_URL).with(jwt()).contentType(MediaType.APPLICATION_JSON).content("{"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.errors[0].parameter").value("body"));
@@ -241,7 +249,7 @@ class BookControllerTest {
         String message = "Book %s already exists".formatted(book.isbn());
         when(bookService.create(eq(book.isbn()), any(BookRequest.class))).thenThrow(new EntityExistsException(message));
 
-        mockMvc.perform(post(BOOKS_URL).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(BOOKS_URL).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(createRequest)))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -255,7 +263,7 @@ class BookControllerTest {
 
         when(bookService.update(book.isbn(), updateRequest)).thenReturn(book);
 
-        mockMvc.perform(put(BOOKS_URL + "/" + book.isbn()).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(put(BOOKS_URL + "/" + book.isbn()).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(updateRequest)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value(book.title()));
@@ -268,7 +276,7 @@ class BookControllerTest {
         when(bookService.update(book.isbn(), updateRequest))
                 .thenThrow(new EntityNotFoundException("Book %s not found".formatted(book.isbn())));
 
-        mockMvc.perform(put(BOOKS_URL + "/" + book.isbn()).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(put(BOOKS_URL + "/" + book.isbn()).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(updateRequest)))
                 .andExpect(status().isNotFound());
 
@@ -277,7 +285,7 @@ class BookControllerTest {
     @Test
     void delete_shouldReturnNoContent_whenBookExists() throws Exception {
 
-        mockMvc.perform(delete(BOOKS_URL + "/" + book.isbn()))
+        mockMvc.perform(delete(BOOKS_URL + "/" + book.isbn()).with(jwt()))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
@@ -291,7 +299,7 @@ class BookControllerTest {
         doThrow(new DataIntegrityViolationException("rating_book_fk"))
                 .when(bookService).delete(book.isbn());
 
-        mockMvc.perform(delete(BOOKS_URL + "/" + book.isbn()))
+        mockMvc.perform(delete(BOOKS_URL + "/" + book.isbn()).with(jwt()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 // the database message is not shown to the client
@@ -370,7 +378,7 @@ class BookControllerTest {
     @Test
     void search_shouldReturnMethodNotAllowed_whenMethodIsPost() throws Exception {
 
-        mockMvc.perform(post(SEARCH_URL))
+        mockMvc.perform(post(SEARCH_URL).with(jwt()))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(header().string("Allow", "GET"))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))

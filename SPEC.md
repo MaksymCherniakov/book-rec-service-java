@@ -477,7 +477,12 @@ Only `score` stays in `rating` — it depends on the whole key `(reader_id, book
 | Author | `GET`, `POST /api/v1/authors`; `GET`, `PUT`, `DELETE /api/v1/authors/{id}`; `GET /api/v1/authors/{id}/books` |
 | Publisher | `GET`, `POST /api/v1/publishers`; `GET`, `PUT`, `DELETE /api/v1/publishers/{id}`; `GET /api/v1/publishers/{id}/books` |
 
-Details of books, authors and publishers are in section 4.6. The response is JSON, UTF-8. There is no authorization.
+Details of books, authors and publishers are in section 4.6. The response is JSON, UTF-8.
+Access rules: every `GET` under `/api/v1` is public, including search. `POST`, `PUT`, `PATCH` and `DELETE` under
+`/api/v1` need a valid JWT in the `Authorization: Bearer` header. The service only validates the token (OAuth2
+resource server); Keycloak issues it. Any other path is denied, except the OpenAPI document and the Swagger UI,
+which are public. A request with no token or an invalid token gets 401. A valid token without enough rights gets
+403. There are no roles: any valid token may write. The API is stateless: no session, CSRF protection is off.
 The OpenAPI document is at `/v3/api-docs`, the Swagger UI is at `/swagger-ui.html`.
 
 ### 4.2. Search scenario
@@ -773,7 +778,7 @@ Results:
 | Flyway | from Spring Boot |
 | springdoc (`springdoc-openapi-starter-webmvc-ui`) | 3.x, version set explicitly (not managed by Spring Boot) |
 | PostgreSQL | 17, in Docker Compose |
-| Docker | Docker Compose, only for PostgreSQL (`docker-compose.yml`) |
+| Docker | Docker Compose, only for PostgreSQL and Keycloak (`docker-compose.yml`) |
 | Maven | project build |
 
 Constraints:
@@ -782,7 +787,7 @@ Constraints:
   schema (`spring.jpa.hibernate.ddl-auto: validate`) and never changes it.
 - The dataset (books, authors, publishers, readers, ratings) gets into the database through the CSV import. The API
   can also create, change and delete books, authors and publishers (section 4.6).
-- PostgreSQL runs in Docker Compose (`docker-compose.yml`). The application is not packed into a container: it runs
+- PostgreSQL and Keycloak run in Docker Compose (`docker-compose.yml`). The application is not packed into a container: it runs
   on the developer's machine (`./mvnw spring-boot:run` or `java -jar`), there is no Dockerfile.
 
 ## 7. Out of scope
@@ -792,7 +797,7 @@ Constraints:
 - Endpoints for readers, ratings and tags: the API has only books, authors and publishers.
 - Writing readers, ratings and tags through the API.
 - Slugs in URLs: books are identified by ISBN, authors and publishers by `id`.
-- Authorization and user roles.
+- User roles: any valid JWT may write.
 - UI.
 
 **Recommendations**
@@ -814,5 +819,5 @@ Constraints:
 **Infrastructure**
 
 - Caching search results.
-- A Docker image of the application (Dockerfile): only PostgreSQL runs in Docker.
+- A Docker image of the application (Dockerfile): only PostgreSQL and Keycloak run in Docker.
 - Deploying to the cloud, monitoring, scaling.

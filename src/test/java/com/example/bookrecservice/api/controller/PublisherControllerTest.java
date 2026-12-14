@@ -1,5 +1,6 @@
 package com.example.bookrecservice.api.controller;
 
+import com.example.bookrecservice.api.config.SecurityConfig;
 import com.example.bookrecservice.api.dto.BookDto;
 import com.example.bookrecservice.api.dto.PublisherDto;
 import com.example.bookrecservice.api.dto.PublisherRequest;
@@ -10,12 +11,14 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,6 +30,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -37,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(PublisherController.class)
+@Import(SecurityConfig.class)
 class PublisherControllerTest {
 
     private static final String PUBLISHERS_URL = "/api/v1/publishers";
@@ -46,6 +51,9 @@ class PublisherControllerTest {
 
     @Autowired
     private JsonMapper jsonMapper;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
 
     @MockitoBean
     private PublisherService publisherService;
@@ -124,7 +132,7 @@ class PublisherControllerTest {
 
         when(publisherService.create(publisher.name())).thenReturn(publisher);
 
-        mockMvc.perform(post(PUBLISHERS_URL).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(PUBLISHERS_URL).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "http://localhost" + PUBLISHERS_URL + "/" + publisher.id()));
@@ -134,7 +142,7 @@ class PublisherControllerTest {
     @Test
     void create_shouldReturnBadRequest_whenNameIsTooLong() throws Exception {
 
-        mockMvc.perform(post(PUBLISHERS_URL).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(PUBLISHERS_URL).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(tooLongRequest)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].parameter").value("name"));
@@ -147,7 +155,7 @@ class PublisherControllerTest {
         when(publisherService.create(publisher.name()))
                 .thenThrow(new DataIntegrityViolationException("publisher_name_lower_uk"));
 
-        mockMvc.perform(post(PUBLISHERS_URL).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(PUBLISHERS_URL).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(request)))
                 .andExpect(status().isConflict());
 
@@ -158,7 +166,7 @@ class PublisherControllerTest {
 
         when(publisherService.update(publisher.id(), publisher.name())).thenReturn(publisher);
 
-        mockMvc.perform(put(PUBLISHERS_URL + "/" + publisher.id()).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(put(PUBLISHERS_URL + "/" + publisher.id()).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(publisher.id()));
@@ -168,7 +176,7 @@ class PublisherControllerTest {
     @Test
     void delete_shouldReturnNoContent_whenPublisherExists() throws Exception {
 
-        mockMvc.perform(delete(PUBLISHERS_URL + "/" + publisher.id()))
+        mockMvc.perform(delete(PUBLISHERS_URL + "/" + publisher.id()).with(jwt()))
                 .andExpect(status().isNoContent());
 
         verify(publisherService).delete(publisher.id());
@@ -181,7 +189,7 @@ class PublisherControllerTest {
         doThrow(new DataIntegrityViolationException("book_publisher_fk")).when(publisherService)
                 .delete(publisher.id());
 
-        mockMvc.perform(delete(PUBLISHERS_URL + "/" + publisher.id()))
+        mockMvc.perform(delete(PUBLISHERS_URL + "/" + publisher.id()).with(jwt()))
                 .andExpect(status().isConflict());
 
     }

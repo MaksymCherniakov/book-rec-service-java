@@ -3,15 +3,15 @@
 A REST API that recommends books by the ratings of a group of readers (age and location), based on the Books dataset
 (Kaggle, Amazon). The product spec — domain model, data cleaning rules, API — is in [SPEC.md](SPEC.md).
 
-**Status (task 5.4):** the persistence layer (Flyway schema, JPA entities, repositories, services with CRUD), the CSV
+**Status (task 5.5):** the persistence layer (Flyway schema, JPA entities, repositories, services with CRUD), the CSV
 import of the dataset and the REST API: search for the top books by age and location, CRUD for books, authors and
-publishers (see [API](#api)).
+publishers (see [API](#api)). Reading is public, changing data needs a JWT from Keycloak (see [Security](#security)).
 
 ## Requirements
 
 - Java 25
 - Maven
-- Docker (PostgreSQL runs in Docker Compose)
+- Docker (PostgreSQL and Keycloak run in Docker Compose)
 
 ## Running
 
@@ -21,12 +21,18 @@ in `.gitignore`):
 ```
 DB_USERNAME=bookrec
 DB_PASSWORD=bookrec
+KEYCLOAK_ADMIN=admin
+KEYCLOAK_ADMIN_PASSWORD=<choose a password>
+KEYCLOAK_CLIENT_SECRET=<choose a secret>
 ```
+
+The three `KEYCLOAK_*` values are yours to choose: the admin of the Keycloak console and the secret of the API client
+(see [Security](#security)).
 
 Docker Compose reads `.env` by itself, the application imports it (`spring.config.import` in `application.yaml`).
 Environment variables with the same names override it.
 
-Start PostgreSQL 17 (database `bookrec`, port `5432`):
+Start PostgreSQL 17 (database `bookrec`, port `5432`) and Keycloak (port `8180`):
 
 ```shell
 docker compose up -d
@@ -41,8 +47,8 @@ mvn spring-boot:run
 At startup Flyway applies the migrations from `src/main/resources/db/migration`. Hibernate only checks that the
 entities match the schema (`spring.jpa.hibernate.ddl-auto: validate`) and never changes it.
 
-The application also starts `docker compose up` by itself (`spring-boot-docker-compose`) and leaves PostgreSQL running
-when it stops.
+The application also starts `docker compose up` by itself (`spring-boot-docker-compose`) and leaves PostgreSQL and
+Keycloak running when it stops.
 
 ## Importing the dataset
 
@@ -178,6 +184,45 @@ query on the full data (1.0 million ratings). The main scenario uses the tag ind
 `rating`, ~250 ms on the first run and ~30 ms later. Search without parameters reads all ratings: ~480 ms without the V3
 index and ~260 ms with it (Index Only Scan). An invalid request, for example `minAge=35&maxAge=30`, gets `400` with
 `errors: [{"parameter": "minAge", "message": "must be less than or equal to maxAge"}]`.
+
+## Security
+
+The service is an OAuth2 resource server: it has no login pages and does not issue tokens. Keycloak (the identity
+provider, in `docker-compose.yml`) authenticates the client and issues a JWT; the service only checks the token. It
+reads the public keys from `jwk-set-uri`, verifies the signature, the expiry and the issuer (`issuer-uri`), both in
+`application.yaml`. The realm `bookrec` with the client `book-rec-client` is in `keycloak/realm-export.json` and is
+imported when Keycloak starts. The client secret is not in the file: the file has the placeholder
+`${KEYCLOAK_CLIENT_SECRET}`, filled from `.env`.
+
+| Request | Without a token | With a valid token |
+|---|---|---|
+| `GET /api/v1/**` (including search), Swagger UI, `/v3/api-docs` | `200` | `200` |
+| `POST`, `PUT`, `PATCH`, `DELETE /api/v1/**` | `401` | `2xx` |
+| any other path | `401` | `403` |
+
+A bad, expired or forged token gets `401` on every path. CSRF protection is off on purpose: the API is stateless (no
+session, no cookies), the client sends the token in the `Authorization` header by itself, so a browser cannot be made
+to send it from another site.
+
+Get a token (client credentials; run `docker compose up -d` first, `KEYCLOAK_CLIENT_SECRET` is the value from `.env`):
+
+```shell
+curl -s -X POST http://localhost:8180/realms/bookrec/protocol/openid-connect/token \
+  -d grant_type=client_credentials \
+  -d client_id=book-rec-client \
+  -d client_secret=$KEYCLOAK_CLIENT_SECRET
+```
+
+The answer has the field `access_token`. Call a protected endpoint with it:
+
+```shell
+curl -i -X POST http://localhost:8080/api/v1/publishers \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Example Press"}'
+```
+
+The same request without the `Authorization` header gets `401`.
 
 ## Tests
 

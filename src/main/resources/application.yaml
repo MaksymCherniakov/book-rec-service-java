@@ -20,6 +20,13 @@ spring:
   docker:
     compose:
       lifecycle-management: start-only
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/bookrec}
+          # with the jwk-set-uri the service does not call Keycloak at startup
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/bookrec/protocol/openid-connect/certs}
 
 app:
   import:

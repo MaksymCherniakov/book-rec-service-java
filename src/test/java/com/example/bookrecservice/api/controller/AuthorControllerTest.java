@@ -1,5 +1,6 @@
 package com.example.bookrecservice.api.controller;
 
+import com.example.bookrecservice.api.config.SecurityConfig;
 import com.example.bookrecservice.api.dto.AuthorDto;
 import com.example.bookrecservice.api.dto.AuthorRequest;
 import com.example.bookrecservice.api.dto.BookDto;
@@ -11,12 +12,14 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
@@ -28,6 +31,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -38,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AuthorController.class)
+@Import(SecurityConfig.class)
 class AuthorControllerTest {
 
     private static final String AUTHORS_URL = "/api/v1/authors";
@@ -47,6 +52,9 @@ class AuthorControllerTest {
 
     @Autowired
     private JsonMapper jsonMapper;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
 
     @MockitoBean
     private AuthorService authorService;
@@ -162,7 +170,7 @@ class AuthorControllerTest {
 
         when(authorService.create(author.name())).thenReturn(author);
 
-        mockMvc.perform(post(AUTHORS_URL).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(AUTHORS_URL).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "http://localhost" + AUTHORS_URL + "/" + author.id()))
@@ -173,7 +181,7 @@ class AuthorControllerTest {
     @Test
     void create_shouldReturnBadRequestWithField_whenNameIsBlank() throws Exception {
 
-        mockMvc.perform(post(AUTHORS_URL).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(AUTHORS_URL).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(blankRequest)))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -186,7 +194,7 @@ class AuthorControllerTest {
 
         when(authorService.create(author.name())).thenThrow(new DataIntegrityViolationException("author_name_lower_uk"));
 
-        mockMvc.perform(post(AUTHORS_URL).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(AUTHORS_URL).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(request)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409));
@@ -198,7 +206,7 @@ class AuthorControllerTest {
 
         when(authorService.update(author.id(), author.name())).thenReturn(author);
 
-        mockMvc.perform(put(AUTHORS_URL + "/" + author.id()).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(put(AUTHORS_URL + "/" + author.id()).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value(author.name()));
@@ -210,7 +218,7 @@ class AuthorControllerTest {
 
         when(authorService.update(author.id(), author.name())).thenThrow(new EntityExistsException("exists"));
 
-        mockMvc.perform(put(AUTHORS_URL + "/" + author.id()).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(put(AUTHORS_URL + "/" + author.id()).with(jwt()).contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(request)))
                 .andExpect(status().isConflict());
 
@@ -219,7 +227,7 @@ class AuthorControllerTest {
     @Test
     void delete_shouldReturnNoContent_whenAuthorExists() throws Exception {
 
-        mockMvc.perform(delete(AUTHORS_URL + "/" + author.id()))
+        mockMvc.perform(delete(AUTHORS_URL + "/" + author.id()).with(jwt()))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
@@ -232,7 +240,7 @@ class AuthorControllerTest {
 
         doThrow(new DataIntegrityViolationException("book_author_fk")).when(authorService).delete(author.id());
 
-        mockMvc.perform(delete(AUTHORS_URL + "/" + author.id()))
+        mockMvc.perform(delete(AUTHORS_URL + "/" + author.id()).with(jwt()))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
 
@@ -243,7 +251,7 @@ class AuthorControllerTest {
 
         doThrow(new EntityNotFoundException("Author not found")).when(authorService).delete(author.id());
 
-        mockMvc.perform(delete(AUTHORS_URL + "/" + author.id()))
+        mockMvc.perform(delete(AUTHORS_URL + "/" + author.id()).with(jwt()))
                 .andExpect(status().isNotFound());
 
     }
