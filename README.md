@@ -196,7 +196,7 @@ imported when Keycloak starts. The client secret is not in the file: the file ha
 
 | Request | Without a token | With a valid token |
 |---|---|---|
-| `GET /api/v1/**` (including search), Swagger UI, `/v3/api-docs` | `200` | `200` |
+| `GET` and `HEAD /api/v1/**` (including search), Swagger UI, `/v3/api-docs` | `200` | `200` |
 | `POST`, `PUT`, `PATCH`, `DELETE /api/v1/**` | `401` | `2xx` |
 | any other path | `401` | `403` |
 

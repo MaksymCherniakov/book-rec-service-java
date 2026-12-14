@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -90,6 +91,16 @@ class SecurityAccessTest {
         when(bookService.findAll(any())).thenReturn(new PageImpl<>(List.of(book), PageRequest.of(0, 20), 1));
 
         mockMvc.perform(get(BOOKS_URL))
+                .andExpect(status().isOk());
+
+    }
+
+    @Test
+    void findAll_shouldReturnOk_whenMethodIsHeadAndNoTokenIsSent() throws Exception {
+
+        when(bookService.findAll(any())).thenReturn(new PageImpl<>(List.of(book), PageRequest.of(0, 20), 1));
+
+        mockMvc.perform(head(BOOKS_URL))
                 .andExpect(status().isOk());
 
     }

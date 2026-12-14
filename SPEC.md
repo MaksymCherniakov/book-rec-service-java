@@ -478,7 +478,7 @@ Only `score` stays in `rating` — it depends on the whole key `(reader_id, book
 | Publisher | `GET`, `POST /api/v1/publishers`; `GET`, `PUT`, `DELETE /api/v1/publishers/{id}`; `GET /api/v1/publishers/{id}/books` |
 
 Details of books, authors and publishers are in section 4.6. The response is JSON, UTF-8.
-Access rules: every `GET` under `/api/v1` is public, including search. `POST`, `PUT`, `PATCH` and `DELETE` under
+Access rules: every `GET` and `HEAD` under `/api/v1` is public, including search. `POST`, `PUT`, `PATCH` and `DELETE` under
 `/api/v1` need a valid JWT in the `Authorization: Bearer` header. The service only validates the token (OAuth2
 resource server); Keycloak issues it. Any other path is denied, except the OpenAPI document and the Swagger UI,
 which are public. A request with no token or an invalid token gets 401. A valid token without enough rights gets
