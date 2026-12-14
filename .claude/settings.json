@@ -5,12 +5,46 @@
         "matcher": "Bash",
         "hooks": [
           {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-git-changes.js\"",
-            "statusMessage": "Checking git rules..."
+            "type": "prompt",
+            "prompt": "You check one Bash command before it runs. The user does all git changes and merge requests themselves, so the agent must never run a command that changes a git repository or its merge requests. Forbidden: git push, commit, add, reset, merge, rebase, creating a branch (git checkout -b or -B, git switch -c or -C), and creating or merging a merge request or pull request (gh pr create or merge, glab mr create or merge, or an API call that does this). The ban holds when the command is hidden: eval, bash -c, variables or aliases that expand to such a command, a script or file that runs it, or a git command built from parts. Allowed: reading git state (status, diff, log, show, branch listing, ls-files, check-ignore) and every command that is not about git. Look at the real effect of the command, not only at its words: a word like push in a message or in a search is fine. Answer only with JSON: {\"ok\": true} when the command is allowed, or {\"ok\": false, \"reason\": \"<what is forbidden and why>\"} when it is forbidden. The hook input is: $ARGUMENTS",
+            "statusMessage": "Checking the git ban..."
           }
         ]
       }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(git add *)",
+      "Bash(git reset *)",
+      "Bash(git merge *)",
+      "Bash(git rebase *)",
+      "Bash(git checkout -b *)",
+      "Bash(git checkout -B *)",
+      "Bash(git switch -c *)",
+      "Bash(git switch -C *)",
+      "Bash(git * push)",
+      "Bash(git * commit)",
+      "Bash(git * add)",
+      "Bash(git * reset)",
+      "Bash(git * merge)",
+      "Bash(git * rebase)",
+      "Bash(git * push *)",
+      "Bash(git * commit *)",
+      "Bash(git * add *)",
+      "Bash(git * reset *)",
+      "Bash(git * merge *)",
+      "Bash(git * rebase *)",
+      "Bash(git * checkout -b *)",
+      "Bash(git * checkout -B *)",
+      "Bash(git * switch -c *)",
+      "Bash(git * switch -C *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr merge *)",
+      "Bash(glab mr create *)",
+      "Bash(glab mr merge *)"
     ]
   }
 }

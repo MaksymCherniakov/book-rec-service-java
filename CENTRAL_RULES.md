@@ -130,15 +130,12 @@
 - Follow @.claude/conventions/ub-mode.md (Robert C. Martin, "Clean Code"): first make it work, then make it right.
 - Follow @.claude/conventions/code-style.md: general rules for names, methods, classes, comments and errors.
 - If ub-mode.md disagrees with this file, this file wins. For example, the "Commit and Push" section of ub-mode.md
-  does not apply: the user does all git changes themselves (see "Do NOT").
+  does not apply: the user does all git changes themselves, and the deny rules in `.claude/settings.json`
+  block the git commands that change the repository.
 
 ## Do NOT
 - Do not add changes in this file without asking
 - Do not add dependencies without asking
-- Never run git commands that change the repository: `git commit`, `git push`, `git add`, `git reset`, `git merge`,
-  `git rebase`, `git checkout -b`, creating or merging merge requests. The user does all of this themselves. Only edit
-  files and run tests; leave the changes uncommitted so they show up in the IDE. Reading git state (`git status`,
-  `git diff`, `git log`) is allowed
 - Do not change docker-compose.yml unless the task says so
 - Do not change .gitlab-ci.yml
 - Do not change application.yaml
