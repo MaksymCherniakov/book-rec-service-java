@@ -168,6 +168,33 @@ section 4.
 GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
 ```
 
+### Swagger UI
+
+Every endpoint has its parameters with examples, its request and response bodies, and the error responses it can
+return (`400`, `401`, `404`, `409`, as Problem Details). The endpoints that change data (`POST`, `PUT`, `DELETE`) have a
+lock icon: they need a token.
+
+To send a write request from the Swagger UI:
+
+1. Get a token as described in the section "Security" below (the field `access_token` of the answer).
+2. Press **Authorize** (top right), paste only the token, without the word `Bearer`, and press **Authorize** again.
+3. Open an endpoint, press **Try it out** and **Execute**. The UI sends the header `Authorization: Bearer ...`.
+
+A token lives for 5 minutes (the default of Keycloak). When a write request gets `401`, get a new token and authorize
+again.
+
+The Swagger UI and `/v3/api-docs` are public in every environment. Every `GET` of the API is public anyway, the
+document has no secrets (only the description of the API), and a write request still needs a token from Keycloak.
+Closing them in production would not protect any data; if you need to hide them, set
+`springdoc.api-docs.enabled=false` and `springdoc.swagger-ui.enabled=false` for that environment.
+
+### Postman
+
+The collection `docs/book-rec-service.postman_collection.json` has all the endpoints. Import it into Postman, set the
+collection variable `clientSecret` (the value of `KEYCLOAK_CLIENT_SECRET` from `.env`), run **Auth / Get token** (it
+saves the token in the variable `accessToken`), then run any request. `POST`, `PUT` and `DELETE` use the token; `GET`
+requests need none. **Books / Create a book (authorized)** is the example of a request with the token.
+
 - `books` (`/{isbn}`), `authors` and `publishers` (`/{id}`): `GET` list and one, `POST` (`201` + `Location`), `PUT`,
   `DELETE` (`204`); `GET /api/v1/authors/{id}/books` and `GET /api/v1/publishers/{id}/books`.
 - Every list takes `page`, `size` and `sort` (`property,asc|desc`) and returns `{content, page}`.
