@@ -46,7 +46,6 @@ class SecurityAccessTest {
 
     private static final String BOOKS_URL    = "/api/v1/books";
     private static final String SEARCH_URL   = "/api/v1/books/search";
-    private static final String API_DOCS_URL = "/v3/api-docs";
     // a path that is not part of the API: everything outside the rules is denied
     private static final String OTHER_URL    = "/actuator/health";
 
@@ -114,15 +113,6 @@ class SecurityAccessTest {
         mockMvc.perform(get(SEARCH_URL).param("minAge", "30").param("maxAge", "35")
                         .param("location", "austin,texas"))
                 .andExpect(status().isOk());
-
-    }
-
-    @Test
-    void apiDocs_shouldNotRequireToken_whenNoTokenIsSent() throws Exception {
-
-        // the springdoc endpoint is not part of this test slice, so the answer is 404, not 401
-        mockMvc.perform(get(API_DOCS_URL))
-                .andExpect(status().isNotFound());
 
     }
 

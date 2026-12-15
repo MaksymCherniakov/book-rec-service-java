@@ -6,6 +6,8 @@ import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.core.converter.ResolvedSchema;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Content;
@@ -24,16 +26,16 @@ import java.util.Map;
 @Configuration
 public class OpenApiConfig {
 
-    // the name that @SecurityRequirement on the endpoints refers to
     public static final String BEARER_AUTH = "bearerAuth";
 
-    // the reusable error responses; @ApiResponse(ref = ...) on the endpoints refers to them
-    public static final String BAD_REQUEST = "#/components/responses/BadRequest";
+    public static final String BAD_REQUEST  = "#/components/responses/BadRequest";
     public static final String UNAUTHORIZED = "#/components/responses/Unauthorized";
-    public static final String NOT_FOUND = "#/components/responses/NotFound";
-    public static final String CONFLICT = "#/components/responses/Conflict";
+    public static final String NOT_FOUND    = "#/components/responses/NotFound";
+    public static final String CONFLICT     = "#/components/responses/Conflict";
 
-    private static final String PROBLEM_JSON = "application/problem+json";
+    private static final String ANY_MEDIA_TYPE = "*/*";
+    private static final String JSON           = "application/json";
+    private static final String PROBLEM_JSON   = "application/problem+json";
     private static final String PROBLEM_SCHEMA = "#/components/schemas/ProblemResponse";
 
     @Bean
@@ -56,6 +58,27 @@ public class OpenApiConfig {
                 .group("api-v1")
                 .pathsToMatch(ApiPaths.API_V1_ALL)
                 .build();
+    }
+
+    // springdoc writes `*/*` for a response when the controller does not set `produces`; the API always answers JSON
+    @Bean
+    public OpenApiCustomizer jsonMediaTypeCustomizer() {
+        return this::useJsonMediaType;
+    }
+
+    private void useJsonMediaType(OpenAPI openApi) {
+
+        for (PathItem pathItem : openApi.getPaths().values()) {
+            for (Operation operation : pathItem.readOperations()) {
+                for (ApiResponse response : operation.getResponses().values()) {
+                    Content content = response.getContent();
+                    if (content != null && content.containsKey(ANY_MEDIA_TYPE)) {
+                        content.addMediaType(JSON, content.remove(ANY_MEDIA_TYPE));
+                    }
+                }
+            }
+        }
+
     }
 
     // the error body is written by ApiExceptionHandler, no controller returns it, so springdoc does not see it
