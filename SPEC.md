@@ -481,8 +481,8 @@ Details of books, authors and publishers are in section 4.6. The response is JSO
 Access rules: every `GET` and `HEAD` under `/api/v1` is public, including search. `POST`, `PUT`, `PATCH` and `DELETE` under
 `/api/v1` need a valid JWT in the `Authorization: Bearer` header. The service only validates the token (OAuth2
 resource server); Keycloak issues it. Any other path is denied, except the OpenAPI document and the Swagger UI,
-which are public. A request with no token or an invalid token gets 401. A valid token without enough rights gets
-403. There are no roles: any valid token may write. The API is stateless: no session, CSRF protection is off.
+which are public. A request with no token or an invalid token gets 401. A valid token gets 403 only for a path outside
+`/api/v1` that is not public. There are no roles: any valid token may write. The API is stateless: no session, CSRF protection is off.
 The OpenAPI document is at `/v3/api-docs`, the Swagger UI is at `/swagger-ui.html`.
 
 ### 4.2. Search scenario
