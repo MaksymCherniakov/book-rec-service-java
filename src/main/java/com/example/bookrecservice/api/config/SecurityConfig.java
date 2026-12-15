@@ -1,5 +1,6 @@
 package com.example.bookrecservice.api.config;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -36,6 +37,9 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
+                        // the container forwards a failed request to /error with the original method, so without
+                        // this rule the error page of a POST or DELETE would be answered with 401 or 403
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, ApiPaths.API_V1_ALL).permitAll()
                         .requestMatchers(HttpMethod.HEAD, ApiPaths.API_V1_ALL).permitAll()
                         .requestMatchers(HttpMethod.POST, ApiPaths.API_V1_ALL).authenticated()

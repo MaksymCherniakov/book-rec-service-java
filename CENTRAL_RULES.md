@@ -127,10 +127,11 @@
 - Texts that the user sees and values inside annotations stay as literals.
 
 ## Clean code principles
-- Follow @.claude/conventions/ub-mode.md (Robert C. Martin, "Clean Code"): first make it work, then make it right.
+- Before writing or changing code, invoke the `ub-mode` skill (Robert C. Martin, "Clean Code"): first make it work,
+  then make it right.
 - Follow @.claude/conventions/code-style.md: general rules for names, methods, classes, comments and errors.
-- If ub-mode.md disagrees with this file, this file wins. For example, the "Commit and Push" section of ub-mode.md
-  does not apply: the user does all git changes themselves.
+- If the `ub-mode` skill disagrees with this file, this file wins. For example, the "Commit and Push" section of the
+  skill does not apply: the user does all git changes themselves.
 
 ## Do NOT
 - Do not add changes in this file without asking
