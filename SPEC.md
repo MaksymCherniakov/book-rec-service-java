@@ -616,14 +616,15 @@ absent, it is `about:blank` (RFC 9457). Messages are always in English.
 | Status | When |
 |---|---|
 | `400` | Invalid, unknown or repeated parameter, invalid or unreadable body, invalid value of `sort` (`errors` — all such parameters or fields) |
+| `401` | `POST`, `PUT`, `PATCH` or `DELETE` without a token or with an invalid token; any request with an invalid token, also a public `GET`. Header `WWW-Authenticate: Bearer` |
 | `404` | Unknown path, or the book, author or publisher does not exist |
 | `405` | The method is not allowed for the path (`POST /api/v1/books/search`), header `Allow` has the allowed methods |
 | `409` | The request breaks uniqueness or a link (section 4.6) |
 | `500` | Server error, no stack trace in the response |
 
-All errors (`400`, `404`, `405`, `409`, `500`) use the Problem Details format above; `errors` is only in `400`. The
-`detail` of `404`, `405`, `409` says what happened (`Book not found: 0439136350`); the `detail` of `500` is the same
-for every error and has no internal information.
+All errors (`400`, `401`, `404`, `405`, `409`, `500`) use the Problem Details format above; `errors` is only in
+`400`. The `detail` of `404`, `405`, `409` says what happened (`Book 0439136350 not found`); the `detail` of `500` is
+the same for every error and has no internal information.
 
 ### 4.5. Slug
 
@@ -694,6 +695,18 @@ If the author or the publisher of a book does not exist (names are compared igno
   messages as in the search rules).
 - **API-005** The import (section 5.2) removes records that are not in the CSV files. A book, an author or a
   publisher created through the API stays in the database until the next import.
+
+### 4.7. API documentation
+
+- The OpenAPI 3 document (`/v3/api-docs`) describes every endpoint of `/api/v1`: parameters with examples, request
+  and response bodies, and the error responses `400`, `401`, `404`, `409` in the format of section 4.4. Every
+  endpoint lists only the statuses that it can really return.
+- The security scheme `bearerAuth` (HTTP bearer, JWT) is defined once. `POST`, `PUT` and `DELETE` have it as a
+  security requirement; `GET` endpoints do not.
+- The Swagger UI (`/swagger-ui.html`) can send every request; the Authorize button takes a token from Keycloak.
+- The document and the Swagger UI are public in every environment: every `GET` of the API is public anyway, the
+  document has no secrets, and a write request still needs a token from Keycloak.
+- A Postman collection of all endpoints is in `docs/`, with a request that gets a token and an authorized request.
 
 ## 5. Non-functional requirements
 
