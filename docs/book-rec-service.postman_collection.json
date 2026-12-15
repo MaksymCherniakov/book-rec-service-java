@@ -1,0 +1,873 @@
+{
+  "info": {
+    "name": "Book Recommendation Service",
+    "description": "All endpoints of /api/v1. Start with \"Auth / Get token\" (set clientSecret first); POST, PUT and DELETE use the token from the variable accessToken, GET needs no token. The OpenAPI document is at {{baseUrl}}/v3/api-docs, the Swagger UI at {{baseUrl}}/swagger-ui.html.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "keycloakUrl",
+      "value": "http://localhost:8180"
+    },
+    {
+      "key": "clientId",
+      "value": "book-rec-client"
+    },
+    {
+      "key": "clientSecret",
+      "value": "",
+      "description": "KEYCLOAK_CLIENT_SECRET from .env; do not commit it"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "isbn",
+      "value": "0439136350"
+    },
+    {
+      "key": "newIsbn",
+      "value": "0000000019"
+    },
+    {
+      "key": "authorId",
+      "value": "1"
+    },
+    {
+      "key": "publisherId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Get token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"token is received\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.collectionVariables.set(\"accessToken\", pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{clientId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{clientSecret}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{keycloakUrl}}/realms/bookrec/protocol/openid-connect/token",
+              "host": [
+                "{{keycloakUrl}}"
+              ],
+              "path": [
+                "realms",
+                "bookrec",
+                "protocol",
+                "openid-connect",
+                "token"
+              ]
+            },
+            "description": "Gets a JWT from Keycloak with the client credentials grant and saves it in the variable accessToken. Set the variable clientSecret first (the value of KEYCLOAK_CLIENT_SECRET from .env). The token is needed only by POST, PUT and DELETE; every GET is public."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Books",
+      "item": [
+        {
+          "name": "Search books",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/books/search?minAge=30&maxAge=35&location=austin,texas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "books",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "minAge",
+                  "value": "30",
+                  "description": "Minimum reader age, 5-100"
+                },
+                {
+                  "key": "maxAge",
+                  "value": "35",
+                  "description": "Maximum reader age, 5-100"
+                },
+                {
+                  "key": "location",
+                  "value": "austin,texas",
+                  "description": "Tags separated by commas, all of them"
+                },
+                {
+                  "key": "author",
+                  "value": "J. K. Rowling",
+                  "description": "Exact author name",
+                  "disabled": true
+                },
+                {
+                  "key": "minYear",
+                  "value": "1990",
+                  "description": "Minimum publication year",
+                  "disabled": true
+                },
+                {
+                  "key": "maxYear",
+                  "value": "2000",
+                  "description": "Maximum publication year",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Page number, starts at 0",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "20",
+                  "description": "Page size, 1-100",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "averageRating,desc",
+                  "description": "property,direction",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Best rated books among a group of readers. location: tags separated by commas, the reader must have ALL of them. Only the ratings 1-10 count, a book needs at least 2. Enable the disabled parameters to filter by author, year, page and sort."
+          }
+        },
+        {
+          "name": "List books",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "books"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Page number, starts at 0",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "20",
+                  "description": "Page size, 1-100",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "title,asc",
+                  "description": "property,direction",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Sort: isbn, title or publicationYear. Default isbn,asc."
+          }
+        },
+        {
+          "name": "Get a book",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/books/{{isbn}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "books",
+                "{{isbn}}"
+              ]
+            },
+            "description": "ISBN-10 or Amazon ASIN. Unknown ISBN gives 404."
+          }
+        },
+        {
+          "name": "Create a book (authorized)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "books"
+              ]
+            },
+            "description": "Needs the token. The author and the publisher are created when they do not exist. The same ISBN twice gives 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isbn\": \"{{newIsbn}}\",\n  \"title\": \"Example Book\",\n  \"author\": \"Example Author\",\n  \"publisher\": \"Example Publisher\",\n  \"publicationYear\": 1999,\n  \"imageUrlSmall\": \"http://images.example.com/small.jpg\",\n  \"imageUrlMedium\": \"http://images.example.com/medium.jpg\",\n  \"imageUrlLarge\": \"http://images.example.com/large.jpg\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update a book",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/books/{{newIsbn}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "books",
+                "{{newIsbn}}"
+              ]
+            },
+            "description": "Replaces all fields; the body has no isbn.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Example Book\",\n  \"author\": \"Example Author\",\n  \"publisher\": \"Example Publisher\",\n  \"publicationYear\": 1999,\n  \"imageUrlSmall\": \"http://images.example.com/small.jpg\",\n  \"imageUrlMedium\": \"http://images.example.com/medium.jpg\",\n  \"imageUrlLarge\": \"http://images.example.com/large.jpg\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete a book",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/books/{{newIsbn}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "books",
+                "{{newIsbn}}"
+              ]
+            },
+            "description": "Answers 204. A book that has ratings gives 409."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Authors",
+      "item": [
+        {
+          "name": "List authors",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/authors",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authors"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Page number, starts at 0",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "20",
+                  "description": "Page size, 1-100",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Sort: id or name. Default name,asc. Saves the id of the first author in the variable authorId."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var content = pm.response.json().content;",
+                  "if (content.length > 0) {",
+                  "    pm.collectionVariables.set(\"authorId\", content[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get an author",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/authors/{{authorId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authors",
+                "{{authorId}}"
+              ]
+            },
+            "description": "Unknown id gives 404, a non-number gives 400."
+          }
+        },
+        {
+          "name": "List books of an author",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/authors/{{authorId}}/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authors",
+                "{{authorId}}",
+                "books"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Page number, starts at 0",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "20",
+                  "description": "Page size, 1-100",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Sort: isbn, title or publicationYear. Default isbn,asc."
+          }
+        },
+        {
+          "name": "Create an author",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/authors",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authors"
+              ]
+            },
+            "description": "Needs the token. Saves the new id in the variable authorId. A taken name gives 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example Author Created In Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"author is created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.collectionVariables.set(\"authorId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rename an author",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/authors/{{authorId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authors",
+                "{{authorId}}"
+              ]
+            },
+            "description": "Needs the token. A name that another author has gives 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example Author Renamed In Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete an author",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/authors/{{authorId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authors",
+                "{{authorId}}"
+              ]
+            },
+            "description": "Needs the token. An author that has books gives 409."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Publishers",
+      "item": [
+        {
+          "name": "List publishers",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/publishers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "publishers"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Page number, starts at 0",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "20",
+                  "description": "Page size, 1-100",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Sort: id or name. Default name,asc. Saves the id of the first publisher in the variable publisherId."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var content = pm.response.json().content;",
+                  "if (content.length > 0) {",
+                  "    pm.collectionVariables.set(\"publisherId\", content[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get a publisher",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/publishers/{{publisherId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "publishers",
+                "{{publisherId}}"
+              ]
+            },
+            "description": "Unknown id gives 404, a non-number gives 400."
+          }
+        },
+        {
+          "name": "List books of a publisher",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/publishers/{{publisherId}}/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "publishers",
+                "{{publisherId}}",
+                "books"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Page number, starts at 0",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "20",
+                  "description": "Page size, 1-100",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Sort: isbn, title or publicationYear. Default isbn,asc."
+          }
+        },
+        {
+          "name": "Create a publisher",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/publishers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "publishers"
+              ]
+            },
+            "description": "Needs the token. Saves the new id in the variable publisherId. A taken name gives 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example Publisher Created In Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"publisher is created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.collectionVariables.set(\"publisherId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rename a publisher",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/publishers/{{publisherId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "publishers",
+                "{{publisherId}}"
+              ]
+            },
+            "description": "Needs the token. A name that another publisher has gives 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example Publisher Renamed In Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete a publisher",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/publishers/{{publisherId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "publishers",
+                "{{publisherId}}"
+              ]
+            },
+            "description": "Needs the token. A publisher that has books gives 409."
+          }
+        }
+      ]
+    }
+  ]
+}
