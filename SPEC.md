@@ -42,6 +42,7 @@ GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
 - Import of three CSV files with data cleaning. The import is started manually: the application starts with the
   `--import` argument (section 2.6).
 - REST API: search for top books by age and location, CRUD for books, authors and publishers.
+- Docker: an image of the application and Docker Compose with the application, PostgreSQL and Keycloak (section 6).
 
 ## 2. Dataset and cleaning rules
 
@@ -244,6 +245,10 @@ column — `empty column`.
 - **IMPORT-002** The import runs after the web server starts: the API works during the import.
 - **IMPORT-003** After the import, the application keeps working. If the import fails, an `ERROR` with the reason is written to
   the log, and the application keeps working with the old data.
+- **IMPORT-003a** In Docker Compose the import runs in its own container: the service `import` (profile `import`),
+  the same image as the application, started with `--import` and without a web server. The container stops when the
+  import is finished or has failed. The API keeps working in the `app` container. The folder with the CSV files is
+  mounted into the container (read only), the folder for `rejected-*.csv` is mounted for writing.
 - **IMPORT-004** Settings:
     - `app.import.input-dir` — folder with `books.csv`, `users.csv`, `ratings.csv`, default `./data`;
     - `app.import.rejected-dir` — folder for `rejected-*.csv`, default `./rejected`;
@@ -480,8 +485,8 @@ Only `score` stays in `rating` — it depends on the whole key `(reader_id, book
 Details of books, authors and publishers are in section 4.6. The response is JSON, UTF-8.
 Access rules: every `GET` and `HEAD` under `/api/v1` is public, including search. `POST`, `PUT`, `PATCH` and `DELETE` under
 `/api/v1` need a valid JWT in the `Authorization: Bearer` header. The service only validates the token (OAuth2
-resource server); Keycloak issues it. Any other path is denied, except the OpenAPI document and the Swagger UI,
-which are public. A request with no token or an invalid token gets 401. A valid token gets 403 only for a path outside
+resource server); Keycloak issues it. Any other path is denied, except the OpenAPI document, the Swagger UI and the
+health check `GET /actuator/health`, which are public. A request with no token or an invalid token gets 401. A valid token gets 403 only for a path outside
 `/api/v1` that is not public. There are no roles: any valid token may write. The API is stateless: no session, CSRF protection is off.
 The OpenAPI document is at `/v3/api-docs`, the Swagger UI is at `/swagger-ui.html`.
 
@@ -791,7 +796,9 @@ Results:
 | Flyway | from Spring Boot |
 | springdoc (`springdoc-openapi-starter-webmvc-ui`) | 3.x, version set explicitly (not managed by Spring Boot) |
 | PostgreSQL | 17, in Docker Compose |
-| Docker | Docker Compose, only for PostgreSQL and Keycloak (`docker-compose.yml`) |
+| Spring Boot Actuator | from Spring Boot, only the health check |
+| Keycloak | 26, in Docker Compose |
+| Docker | multi-stage `Dockerfile` of the application, Docker Compose for the application, PostgreSQL and Keycloak |
 | Maven | project build |
 
 Constraints:
@@ -800,8 +807,23 @@ Constraints:
   schema (`spring.jpa.hibernate.ddl-auto: validate`) and never changes it.
 - The dataset (books, authors, publishers, readers, ratings) gets into the database through the CSV import. The API
   can also create, change and delete books, authors and publishers (section 4.6).
-- PostgreSQL and Keycloak run in Docker Compose (`docker-compose.yml`). The application is not packed into a container: it runs
-  on the developer's machine (`./mvnw spring-boot:run` or `java -jar`), there is no Dockerfile.
+- The application, PostgreSQL and Keycloak run in Docker Compose (`docker-compose.yml`). `docker compose up` on a
+  clean machine (only Docker and git) starts all of them: the database starts, then Keycloak, then the application,
+  which applies the Flyway migrations. Each service has a health check, and a service starts only when the services
+  it needs are healthy.
+- The image of the application is built by a multi-stage `Dockerfile`: JDK 25 and Maven build the jar, the runtime
+  image has only a JRE and the jar. The application runs as a non-root user. The image has no dataset, no secrets
+  and no build output except the jar.
+- The application can also run on the developer's machine (`mvn spring-boot:run` or `java -jar`), with PostgreSQL
+  and Keycloak in Docker Compose.
+- All configuration that differs between environments (database host, port, name, user and password, Keycloak
+  admin, client secret and URL, ports on the host) comes from environment variables. `docker-compose.yml` and
+  `application.yaml` have no passwords, secrets or hosts written in them; `application.yaml` has only defaults for the
+  developer's machine (`localhost`) and no default for a password or secret.
+- The real values are in `.env` (in `.gitignore`, never committed). `.env.example` is committed: it has every key
+  with a placeholder value and a comment.
+- The issuer of the tokens is the URL of Keycloak seen from the host (`KEYCLOAK_URL`), the same for a token from the
+  host and from the Docker network. The application reads the public keys of Keycloak through the Docker network.
 
 ## 7. Out of scope
 
@@ -832,5 +854,4 @@ Constraints:
 **Infrastructure**
 
 - Caching search results.
-- A Docker image of the application (Dockerfile): only PostgreSQL and Keycloak run in Docker.
 - Deploying to the cloud, monitoring, scaling.

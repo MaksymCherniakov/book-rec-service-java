@@ -1,54 +1,191 @@
 # Book Recommendation Service
 
 A REST API that recommends books by the ratings of a group of readers (age and location), based on the Books dataset
-(Kaggle, Amazon). The product spec — domain model, data cleaning rules, API — is in [SPEC.md](SPEC.md).
-
-**Status (task 5.5):** the persistence layer (Flyway schema, JPA entities, repositories, services with CRUD), the CSV
-import of the dataset and the REST API: search for the top books by age and location, CRUD for books, authors and
-publishers (see [API](#api)). Reading is public, changing data needs a JWT from Keycloak (see [Security](#security)).
-
-## Requirements
-
-- Java 25
-- Maven
-- Docker (PostgreSQL and Keycloak run in Docker Compose)
-
-## Running
-
-The database user and password are not stored in the repository. Create a `.env` file in the project root (it is
-in `.gitignore`):
+(Kaggle, Amazon: 271 thousand books, 279 thousand readers, 1.1 million ratings). The product spec — domain model, data
+cleaning rules, API — is in [SPEC.md](SPEC.md).
 
 ```
-DB_USERNAME=bookrec
-DB_PASSWORD=bookrec
-KEYCLOAK_ADMIN=admin
-KEYCLOAK_ADMIN_PASSWORD=<choose a password>
-KEYCLOAK_CLIENT_SECRET=<choose a secret>
+GET /api/v1/books/search?minAge=30&maxAge=35&location=austin,texas
 ```
 
-The three `KEYCLOAK_*` values are yours to choose: the admin of the Keycloak console and the secret of the API client
-(see [Security](#security)).
+returns the best rated books among readers aged 30–35 from Austin, Texas.
 
-Docker Compose reads `.env` by itself, the application imports it (`spring.config.import` in `application.yaml`).
-Environment variables with the same names override it.
+- **Search** for the top books of a group of readers: one aggregating SQL query, ~30 ms on the full data.
+- **CRUD** for books, authors and publishers, pages and sorting, errors as RFC 9457 Problem Details.
+- **CSV import** of the dataset with data cleaning, a report and the rejected rows, idempotent, ~1.5 minutes.
+- **Security**: reading is public, changing data needs a JWT from Keycloak (OAuth2 resource server).
+- **OpenAPI** document and Swagger UI, a Postman collection.
+- **Docker**: one `docker compose up` starts the application, PostgreSQL and Keycloak.
 
-Start PostgreSQL 17 (database `bookrec`, port `5432`) and Keycloak (port `8180`):
+![Swagger UI](docs/swagger-ui.png)
+
+## Architecture
+
+```
+            host                          Docker Compose network
+ ┌──────────────────────┐     ┌───────────────────────────────────────────────────┐
+ │ client (curl,        │     │  ┌─────────────┐  JDBC   ┌──────────────────────┐ │
+ │ Swagger UI, Postman) ├─────┼─►│     app     ├────────►│ postgres (17)        │ │
+ │                      │8080 │  │ Spring Boot │         │ volume pgdata        │ │
+ │                      │     │  └──────┬──────┘         └──────────────────────┘ │
+ │                      │     │         │ public keys (JWKS)        ▲             │
+ │                      │     │         ▼                           │ JDBC        │
+ │                      │8180 │  ┌─────────────┐         ┌──────────┴───────────┐ │
+ │  token request ──────┼─────┼─►│  keycloak   │         │ import (profile)     │ │
+ │                      │     │  │ realm       │         │ ./data → /data       │ │
+ └──────────────────────┘     │  │ bookrec     │         │ ./rejected→/rejected │ │
+                              │  └─────────────┘         └──────────────────────┘ │
+                              └───────────────────────────────────────────────────┘
+```
+
+- `app` — the REST API. Layers: controller (only HTTP) → service (logic, transactions, DTOs) → repository (Spring Data
+  JPA, SQL) → PostgreSQL. Flyway creates the schema at startup, Hibernate only validates it.
+- `postgres` — the database, its data is in the volume `pgdata`.
+- `keycloak` — issues the tokens (client credentials). The realm is imported from `keycloak/realm-export.json`.
+- `import` — a one-off container from the same image: it runs the CSV import and stops.
+
+| Part | Technology |
+|---|---|
+| Language, framework | Java 25, Spring Boot 4.2 (Spring MVC, Spring Data JPA, Spring Security, Actuator) |
+| Database | PostgreSQL 17, Flyway migrations |
+| Security | OAuth2 resource server (JWT), Keycloak 26 |
+| API documentation | springdoc-openapi 3 (OpenAPI 3.1, Swagger UI) |
+| Mapping, CSV | MapStruct, Apache Commons CSV |
+| Build, run | Maven, Docker (multi-stage `Dockerfile`), Docker Compose |
+| Tests | JUnit 5, Mockito, MockMvc, Spring Security Test |
+
+## Quick start (Docker)
+
+You need only Docker (with Docker Compose) and git.
+
+1. Clone the repository and create `.env` from the template:
+
+   ```shell
+   git clone git@git.foxminded.ua:foxstudent109220/book-rec-service.git
+   cd book-rec-service
+   cp .env.example .env
+   ```
+
+   Open `.env` and replace every `<...>` value: the database password, the Keycloak admin password and the client
+   secret. Choose them yourself; `.env` is in `.gitignore` and is never committed.
+
+2. Build the image and start everything:
+
+   ```shell
+   docker compose up -d --build
+   docker compose ps
+   ```
+
+   PostgreSQL starts first, then Keycloak, then the application, which applies the Flyway migrations. After about a
+   minute all three services are `healthy`.
+
+   - API and Swagger UI: http://localhost:8080/swagger-ui.html
+   - health check: http://localhost:8080/actuator/health
+   - Keycloak console: http://localhost:8180/admin (`KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD`)
+
+3. Import the dataset. Download `books.csv`, `users.csv` and `ratings.csv` (see
+   [Get the files](#1-get-the-files)) into the `data` folder, then:
+
+   ```shell
+   mkdir -p rejected
+   docker compose --profile import run --rm import
+   ```
+
+   The container runs the import (about 2 minutes) and stops; the report is in its log, the rejected rows are in
+   `rejected/`. The numbers must be as in [Report](#3-report).
+
+4. Try the API:
+
+   ```shell
+   # public: search
+   curl "http://localhost:8080/api/v1/books/search?minAge=30&maxAge=35&location=austin,texas&size=5"
+
+   # a token (KEYCLOAK_CLIENT_SECRET from .env)
+   . ./.env
+   TOKEN=$(curl -s -X POST http://localhost:8180/realms/bookrec/protocol/openid-connect/token \
+     -d grant_type=client_credentials -d client_id=book-rec-client -d client_secret=$KEYCLOAK_CLIENT_SECRET \
+     | sed -E 's/.*"access_token":"([^"]+)".*/\1/')
+
+   # protected: 201 with the token, 401 without it
+   curl -i -X POST http://localhost:8080/api/v1/publishers \
+     -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name": "Example Press"}'
+   ```
+
+Stop with `docker compose down` (the data stays in the volume `pgdata`); `docker compose down -v` deletes the data too.
+
+## Docker
+
+### The image
+
+The `Dockerfile` has two stages:
+
+1. **build** — `maven:3-eclipse-temurin-25` (JDK 25 and Maven). `pom.xml` is copied first and the dependencies are
+   downloaded in their own layer, then the code is copied and built. A change in the code does not download the
+   dependencies again.
+2. **runtime** — `eclipse-temurin:25-jre-alpine`: only a JRE and the jar. The application runs as the non-root user
+   `app`.
+
+The build stage image is 1.53 GB, the final image is **445 MB** (140 MB compressed), about 3.5 times smaller. A
+single-stage image would ship the JDK, Maven, the local Maven repository and the sources.
+
+`.dockerignore` lets only `pom.xml` and `src/main` into the build, so the image has no dataset (`data/`), no
+`.env`, no `target/`, no tests and no IDE files. Tests are not run in the image build: the database tests need
+PostgreSQL (see [Tests](#tests)).
+
+Why a `Dockerfile` and not Buildpacks (`mvn spring-boot:build-image`): the `Dockerfile` is short and shows every step
+(base images, the user, the layers), it builds without Maven and Java on the machine, and it uses the same JDK image
+as GitLab CI. Buildpacks give a good image without a file, but the result depends on the builder and is harder to
+review.
+
+### Configuration
+
+All configuration is in environment variables; `docker-compose.yml` and `application.yaml` have no passwords,
+secrets or hosts written in them.
+
+- `.env` — the real values, in `.gitignore`. Docker Compose reads it by itself and substitutes `${...}` in
+  `docker-compose.yml`; a missing key stops `docker compose up` with a message.
+- `.env.example` — the committed template: every key, a placeholder value and a comment.
+
+How the application finds the database:
+
+| Where the application runs | Database address |
+|---|---|
+| on the developer's machine (`mvn spring-boot:run`) | `localhost:${DB_PORT}` — the port of the `postgres` container on the host (defaults in `application.yaml`) |
+| in Docker Compose | `postgres:5432` — the name of the service in the network (`DB_HOST`, `DB_PORT` in `docker-compose.yml`) |
+
+Keycloak has the same two addresses: `http://localhost:8180` from the host and `http://keycloak:8080` in the network.
+The issuer (`iss`) of a token must match `issuer-uri` of the application, so Keycloak is started with
+`KC_HOSTNAME=${KEYCLOAK_URL}`: every token has the issuer `http://localhost:8180/realms/bookrec`, also a token
+requested inside the network. The application checks this issuer and reads the public keys through the network
+(`KEYCLOAK_JWK_SET_URI=http://keycloak:8080/...`).
+
+### Health checks
+
+| Service | Check |
+|---|---|
+| `postgres` | `pg_isready` |
+| `keycloak` | `GET /health/ready` on the management port 9000 |
+| `app` | `GET /actuator/health` (public, includes the database) |
+
+`depends_on: condition: service_healthy` starts a service only when the services it needs answer. A plain
+`depends_on` waits only until the container has started: the application would try to connect to PostgreSQL that
+does not accept connections yet, and fail.
+
+## Running the application without Docker
+
+For development the application runs on the machine and only PostgreSQL and Keycloak run in Docker. You need Java 25
+and Maven, and `.env` as in [Quick start](#quick-start-docker).
 
 ```shell
-docker compose up -d
-```
-
-Start the application:
-
-```shell
+docker compose up -d postgres keycloak
 mvn spring-boot:run
 ```
 
-At startup Flyway applies the migrations from `src/main/resources/db/migration`. Hibernate only checks that the
-entities match the schema (`spring.jpa.hibernate.ddl-auto: validate`) and never changes it.
-
-The application also starts `docker compose up` by itself (`spring-boot-docker-compose`) and leaves PostgreSQL and
-Keycloak running when it stops.
+The application reads `.env` itself (`spring.config.import` in `application.yaml`); environment variables with the
+same names override it. It also starts `docker compose up postgres keycloak` by itself (`spring-boot-docker-compose`)
+and leaves them running when it stops. At startup Flyway applies the migrations from
+`src/main/resources/db/migration`. Hibernate only checks that the entities match the schema
+(`spring.jpa.hibernate.ddl-auto: validate`) and never changes it.
 
 ## Importing the dataset
 
@@ -70,8 +207,23 @@ Download them and put them into the `data` folder in the project root, or into a
 
 ### 2. Run the import
 
-PostgreSQL must be running (`docker compose up -d`, the `.env` file as in [Running](#running)). Build the jar and start
-it with the `--import` argument:
+**In Docker** (the stack is running, `docker compose up -d`):
+
+```shell
+mkdir -p rejected
+docker compose --profile import run --rm import
+```
+
+The service `import` (profile `import`, so `docker compose up` does not start it) uses the same image as the
+application. It is started with `--import --spring.main.web-application-type=none`: without a web server the
+container stops when the import is finished, the API keeps working in the `app` container. `./data` is mounted
+read-only to `/data`, `./rejected` to `/rejected`. The container runs as the non-root user `app` (uid 100): on Linux
+create `rejected` before the run and let the container write into it (`chmod a+w rejected`). To show the messages
+about single rows, add the argument: `docker compose --profile import run --rm import --import
+--spring.main.web-application-type=none --app.import.show-log-info=true`.
+
+**Without Docker for the application** (PostgreSQL is running, `.env` as in
+[Quick start](#quick-start-docker)): build the jar and start it with the `--import` argument:
 
 ```shell
 mvn -DskipTests package
@@ -83,7 +235,7 @@ IDEA add `--import` to `Program arguments` of the run configuration.
 
 - Without `--import` there is no import.
 - The import starts after the web server has started, and the application keeps working after it. Press `Ctrl+C` to
-  stop it.
+  stop it. (The `import` container has no web server and stops by itself.)
 - Settings (`application.yaml`): `app.import.input-dir` (default `./data`), `app.import.rejected-dir` (default
   `./rejected`) and `app.import.show-log-info` (default `false`, see [Report](#3-report)). Any of them can be set with an
   argument, for example `--app.import.input-dir=./other-data`.
@@ -160,7 +312,8 @@ The limit is 10 minutes (SPEC.md, section 5.1). The report of one file in the lo
 
 ## API
 
-Start the application (`mvn spring-boot:run`) and open the Swagger UI at `http://localhost:8080/swagger-ui.html`
+Start the application (`docker compose up -d` or `mvn spring-boot:run`) and open the Swagger UI at
+`http://localhost:8080/swagger-ui.html`
 (the OpenAPI document is at `/v3/api-docs`). The full contract — parameters, rules, statuses, errors — is in SPEC.md,
 section 4.
 
@@ -223,7 +376,7 @@ imported when Keycloak starts. The client secret is not in the file: the file ha
 
 | Request | Without a token | With a valid token |
 |---|---|---|
-| `GET` and `HEAD /api/v1/**` (including search), Swagger UI, `/v3/api-docs` | `200` | `200` |
+| `GET` and `HEAD /api/v1/**` (including search), Swagger UI, `/v3/api-docs`, `GET /actuator/health` | `200` | `200` |
 | `POST`, `PUT`, `PATCH`, `DELETE /api/v1/**` | `401` | `2xx` |
 | any other path | `401` | `403` |
 
@@ -254,7 +407,7 @@ The same request without the `Authorization` header gets `401`.
 ## Tests
 
 ```shell
-docker compose up -d
+docker compose up -d postgres
 mvn clean package
 ```
 
@@ -280,6 +433,7 @@ What is tested (the rule from task 5.2: everything that has logic):
 - repository tests — custom `@Query` methods;
 - service tests — methods with conditions or several repository calls, against a real database;
 - controller tests (`@WebMvcTest`, mocked services) — success and error answers of every endpoint;
+- `HealthEndpointTest` — the health check that Docker Compose calls answers `UP` without a token;
 - `BookSearchServiceTest` — the search on a small controlled set of readers (the tags and names of the test data are
   not in the dataset, so it works with a full database too).
 

@@ -2,6 +2,7 @@ package com.example.bookrecservice.api.config;
 
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -18,13 +19,15 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * The service is an OAuth2 resource server: Keycloak issues the tokens, the service only checks the signature and the
- * issuer of the JWT (the keys come from the jwk-set-uri).
+ * issuer of the JWT (the keys come from the jwk-set-uri). Without a web server (the import container) there is
+ * nothing to protect, so the configuration is not loaded.
  */
 @Configuration
+@ConditionalOnWebApplication
 public class SecurityConfig {
 
     private static final String[] PUBLIC_PATHS = {
-            "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**", "/error"
+            "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**", "/error", "/actuator/health"
     };
 
     @Bean

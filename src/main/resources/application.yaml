@@ -4,7 +4,7 @@ spring:
   config:
     import: "optional:file:.env[.properties]"
   datasource:
-    url: jdbc:postgresql://localhost:5432/bookrec?reWriteBatchedInserts=true
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:bookrec}?reWriteBatchedInserts=true
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
   jpa:
@@ -20,17 +20,23 @@ spring:
   docker:
     compose:
       lifecycle-management: start-only
+      # the application runs on the developer's machine, so the app service of docker-compose.yml is not started
+      start:
+        arguments: [postgres, keycloak]
   security:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/bookrec}
-          # with the jwk-set-uri the service does not call Keycloak at startup
-          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/bookrec/protocol/openid-connect/certs}
+          # the URL of Keycloak seen from the host: Keycloak writes it into every token, also into a token that the
+          # application gets inside the Docker network
+          issuer-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/bookrec
+          # with the jwk-set-uri the service does not call Keycloak at startup; in Docker Compose it is the address
+          # of Keycloak inside the network
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:${KEYCLOAK_URL:http://localhost:8180}/realms/bookrec/protocol/openid-connect/certs}
 
 app:
   import:
-    input-dir: ./data
-    rejected-dir: ./rejected
+    input-dir: ${IMPORT_INPUT_DIR:./data}
+    rejected-dir: ${IMPORT_REJECTED_DIR:./rejected}
     # the messages about single rows (rejected, corrected) in the log, there can be hundreds of thousands of them
     show-log-info: false

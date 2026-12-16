@@ -47,7 +47,7 @@ class SecurityAccessTest {
     private static final String BOOKS_URL    = "/api/v1/books";
     private static final String SEARCH_URL   = "/api/v1/books/search";
     // a path that is not part of the API: everything outside the rules is denied
-    private static final String OTHER_URL    = "/actuator/health";
+    private static final String OTHER_URL    = "/actuator/env";
 
     @Autowired
     private MockMvc mockMvc;

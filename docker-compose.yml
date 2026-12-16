@@ -1,16 +1,30 @@
 name: book-rec-service
 
+# the connection to the database, the same for the application and the import
+x-database: &database
+  DB_HOST: postgres
+  # the port inside the network; DB_PORT from .env is the port on the host
+  DB_PORT: "5432"
+  DB_NAME: ${DB_NAME:?set DB_NAME in .env}
+  DB_USERNAME: ${DB_USERNAME:?set DB_USERNAME in .env}
+  DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+
 services:
   postgres:
     image: postgres:17
     environment:
-      POSTGRES_DB: bookrec
-      POSTGRES_USER: ${DB_USERNAME}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME:?set DB_NAME in .env}
+      POSTGRES_USER: ${DB_USERNAME:?set DB_USERNAME in .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
     ports:
-      - "5432:5432"
+      - "${DB_PORT:?set DB_PORT in .env}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.6.0
@@ -20,10 +34,59 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
       # the realm file reads the client secret from this variable, so the secret is not in git
       KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?set KEYCLOAK_CLIENT_SECRET in .env}
+      # the issuer of every token is the URL seen from the host, also for a request from inside the network
+      KC_HOSTNAME: ${KEYCLOAK_URL:?set KEYCLOAK_URL in .env}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
     ports:
-      - "8180:8080"
+      - "${KEYCLOAK_PORT:?set KEYCLOAK_PORT in .env}:8080"
     volumes:
       - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    healthcheck:
+      # the image has no curl or wget: bash sends the request to the management port
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  app:
+    build: .
+    image: book-rec-service
+    environment:
+      <<: *database
+      KEYCLOAK_URL: ${KEYCLOAK_URL:?set KEYCLOAK_URL in .env}
+      # the public keys are read through the network, the issuer stays the URL seen from the host
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/bookrec/protocol/openid-connect/certs
+    ports:
+      - "${APP_PORT:?set APP_PORT in .env}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # the CSV import: docker compose --profile import run --rm import
+  # without a web server the container stops when the import is finished
+  import:
+    image: book-rec-service
+    profiles: [import]
+    command: ["--import", "--spring.main.web-application-type=none"]
+    environment:
+      <<: *database
+      IMPORT_INPUT_DIR: /data
+      IMPORT_REJECTED_DIR: /rejected
+    volumes:
+      - ./data:/data:ro
+      - ./rejected:/rejected
+    depends_on:
+      app:
+        condition: service_healthy
 
 volumes:
   pgdata:

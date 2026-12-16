@@ -1,0 +1,4 @@
+# the image is built only from pom.xml and src: no dataset, secrets, build output or IDE files
+*
+!pom.xml
+!src/main/
